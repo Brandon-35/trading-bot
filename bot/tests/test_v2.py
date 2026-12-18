@@ -552,3 +552,14 @@ def test_committee_gets_derivatives_and_fear_greed(tmp_path):
     x = bot2(FB(), tmp_path, arm="committee", committee=C())
     x.enter(setup(), 100.0)
     assert seen[0]["derivs"] == {"funding": 0.0001} and seen[0]["fear_greed"] == 42
+
+
+def test_broken_committee_is_reported_once_not_passed_off_as_a_skip(tmp_path, monkeypatch):
+    class C:
+        def decide(self, *a): return {"action": "skip", "side": "long", "rationale": "error: JSONDecodeError"}
+    sent = []
+    monkeypatch.setattr(m.notify, "send", sent.append)
+    x = bot2(FB(), tmp_path, arm="committee", committee=C())
+    x.enter(setup(bar=1), 100.0)
+    x.enter(setup(bar=2), 100.0)
+    assert len(sent) == 1 and x.store.last("decision")["reject"] == "committee error: JSONDecodeError"
