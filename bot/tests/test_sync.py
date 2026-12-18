@@ -6,6 +6,7 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 
+import ccxt
 import pytest
 
 from trader import dashboard, sync
@@ -99,6 +100,38 @@ def test_sync_fills_flags_bot_by_prefix(db):
     assert rows == [(1, 1, "TAKE_PROFIT_MARKET", -0.01), (2, 0, "", -0.01)]
 
 
+def test_fill_stored_before_its_order_is_listed_is_healed(db):
+    """2026-12-02: the order list lagged the trade, so a real bot position counted as a hand trade and was abandoned."""
+    ex = FakeEx()
+    ex.fetch_order = lambda oid, sym: {"info": {"orderId": str(oid), "clientOrderId": "x-cvBPrNm9b", "origType": "MARKET"}}
+    sync.sync_fills(ex, db.db, [S], START, now_ms=START + 100)
+    assert db.db.execute("SELECT bot, client_id FROM fills WHERE id=2").fetchone() == (1, "x-cvBPrNm9b")
+
+
+def test_unknown_order_is_retried_then_given_up(db):
+    ex, asked = FakeEx(), []
+
+    def gone(oid, sym):
+        asked.append(oid)
+        raise ccxt.OrderNotFound("x")
+    ex.fetch_order = gone
+    for now in (START + 100, START + 4_000_000, START + 4_100_000):
+        sync.sync_fills(ex, db.db, [S], START, now_ms=now)
+    assert len(asked) == 2 and db.db.execute("SELECT bot, client_id FROM fills WHERE id=2").fetchone() == (0, "?")
+
+
+@pytest.mark.parametrize("working, realized, want", [
+    ("MARK_PRICE", -1, "stop_loss"), ("MARK_PRICE", 1, "take_profit"), ("CONTRACT_PRICE", -1, "close")])
+def test_fired_trigger_orders_get_the_real_close_reason(db, working, realized, want):
+    d = db.db
+    fill(d, "buy", 1, 100, T0)
+    fill(d, "sell", 1, 100 + realized, T0 + 1000, rz=realized)
+    ex = type("E", (), {"fetch_order": lambda self, oid, sym: {"info": {
+        "clientOrderId": "x-cvBPrNm9a", "origType": "MARKET", "reduceOnly": True, "workingType": working}}})()
+    sync.heal_fills(ex, d, S, START, T0 + 2000)
+    assert sync.bot_trades(d, START)[0]["reason"] == want
+
+
 # ---- HTTP API ----------------------------------------------------------------------------------------------------
 
 @pytest.fixture
@@ -146,6 +179,7 @@ def test_api_endpoints(server):
         assert get(server, p)[0] == 200, p
     j = lambda p: json.loads(get(server, p)[2])
     s = j("/api/summary")
+    assert s["halted_since"] is None
     assert s["stats"]["trades"] == 1 and s["stats"]["wins"] == 1 and s["stats"]["win_rate"] == 100
     assert s["start"]["capital"] == pytest.approx(20.7392)
     assert s["now"]["futures_value"] == pytest.approx(18.7392 + 9.98 + 0.1)   # 10 - two 0.01 fees

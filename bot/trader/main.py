@@ -20,15 +20,14 @@ from .market import snapshot
 from .news import headlines
 from .risk import (Limits, V2Limits, check_caps, halt_reason, open_risk, pick_leverage, risk_pct, size, size_v2,
                    validate)
-from .store import Store
+from .store import Store, halted_since
 
 log = logging.getLogger("bot")
 SYMBOLS = os.getenv("SYMBOLS", "BTC/USDT:USDT,ETH/USDT:USDT,SOL/USDT:USDT").split(",")
 
 
 def halted(store: Store) -> bool:
-    q = "SELECT COALESCE(MAX(rowid), 0) FROM events WHERE kind = ?"
-    return store.db.execute(q, ("halt",)).fetchone()[0] > store.db.execute(q, ("halt_clear",)).fetchone()[0]
+    return halted_since(store.db) is not None
 
 
 class Bot:
@@ -81,6 +80,8 @@ class Bot:
         for s in SYMBOLS:
             n = self.broker.protective_count(s)
             if s in mine and n < 2:
+                if s not in self.broker.positions():   # its SL/TP just filled: the list above is stale
+                    continue
                 self.broker.close(s)
                 self.store.log("reconcile_close", symbol=s, protective=n)
                 notify.send(f"⚠️ {notify.coin(s)}: thiếu lệnh bảo vệ ({n}/2), đã đóng vị thế")
@@ -88,9 +89,18 @@ class Bot:
                 self.broker.cancel_protective(s)
                 self.store.log("reconcile_cancel", symbol=s, orders=n)
 
+    def halted_pass(self, equity: float):
+        """Keep the equity log true while halted, and close a bot position the halt itself did not see."""
+        mine = self.mine(self.broker.positions())
+        for s in mine:
+            self.broker.close(s)
+            self.store.log("halt_close", symbol=s)
+        self.store.log("equity", equity=equity, positions=self.mine(self.broker.positions()) if mine else {})
+
     def cycle(self):
         if halted(self.store):
             log.info("halted, waiting for --clear-halt")
+            self.halted_pass(self.broker.equity())
             return
         self.reconcile(self.broker.positions())
         positions = self.mine(self.broker.positions())
@@ -138,7 +148,11 @@ class Bot:
             return "manual position on this symbol"
         if len(positions) >= self.limits.max_positions:
             return "max positions reached"
-        price, atr = ref[d.symbol]["price"], ref[d.symbol]["atr"]
+        atr = ref[d.symbol]["atr"]
+        try:    # the snapshot price is older than the LLM call; the stop distance sets the size, so it must be fresh
+            price = float(self.broker.data.fetch_ticker(d.symbol)["last"])
+        except Exception as e:
+            return f"no fresh price: {type(e).__name__}"
         why = validate(d.action, price, d.stop_loss, d.take_profit, d.confidence, atr, self.limits)
         if why:
             return why
@@ -166,7 +180,7 @@ class Bot:
                                     (int(time.time()) - 86400,)).fetchone()
         eq = e.get("equity", 0)
         notify.daily(eq - (json.loads(ago[0])["equity"] if ago else eq), eq,
-                     [notify.coin(x) for x in (e.get("positions") or {})], cost)
+                     [notify.coin(x) for x in (e.get("positions") or {})], cost, halted(self.store))
 
     def check_closed(self):
         """Live: one card per bot trade the exchange closed (SL/TP fill or a close order), with its net PnL from
@@ -229,6 +243,8 @@ class BotV2(Bot):
         for s, p in self.mine(positions).items():
             cover = self.broker.stop_cover(s)
             if cover < p["qty"] * (1 - 1e-6):
+                if s not in self.broker.positions():   # its stop just filled: the list above is stale
+                    continue
                 self.broker.close(s)
                 self.store.log("reconcile_close", symbol=s, cover=cover, qty=p["qty"])
                 notify.send(f"⚠️ {notify.coin(s)}: stop chỉ phủ {cover}/{p['qty']}, đã đóng vị thế")
@@ -302,6 +318,8 @@ class BotV2(Bot):
                    "r_now": (price - st["entry"]) * sg / st["dist0"], "hours_open": (time.time() * 1000 - st["opened"]) / 3.6e6}
             res = self.committee.manage(pos, self._ctx(s), self.store)
             self.store.log("manage", symbol=s, **{k: res.get(k) for k in ("action", "new_stop", "rationale")})
+            if str(res.get("rationale") or "").startswith("error:"):
+                self.warn_llm(res["rationale"])
             if res.get("action") == "close":
                 self.broker.close(s)
                 notify.card(f"🤖 AI ĐÓNG SỚM · {notify.coin(s)}", color=notify.YELLOW, reason=res.get("rationale", ""))
@@ -312,6 +330,12 @@ class BotV2(Bot):
                     continue
                 if (ns - st["stop"]) * sg > 0:           # strictly tighter than the current stop
                     self._set_stop(s, st, ns, p["qty"], price, "committee")
+
+    def warn_llm(self, why: str):
+        """A broken committee looks exactly like a careful one (it only skips), so say it, at most every 6 h."""
+        if time.time() - self._warned.get("llm", 0) > 6 * 3600:
+            self._warned["llm"] = time.time()
+            notify.send(f"⚠️ Hội đồng AI lỗi ({why}): setup bị bỏ qua, không phải AI từ chối")
 
     # ---- entries ----------------------------------------------------------------------------------------------
     def universe(self) -> list[str]:
@@ -352,6 +376,7 @@ class BotV2(Bot):
 
     def scan_cycle(self):
         if halted(self.store):
+            self.halted_pass(self.base())
             return
         all_pos = self.broker.positions()
         mine = self.mine(all_pos)
@@ -415,6 +440,9 @@ class BotV2(Bot):
                                           "stop": self.state[x]["stop"]} for x in mine}}
             res = self.committee.decide(setup, ctx, recent, self.store)
             conf, why = res.get("confidence"), str(res.get("rationale") or "")
+            if why.startswith("error:"):
+                self.warn_llm(why)
+                return reject("committee " + why)
             if res.get("action") != "open":
                 return reject("committee skip")
             if res.get("side") != side:

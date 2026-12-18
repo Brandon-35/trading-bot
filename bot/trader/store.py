@@ -20,3 +20,9 @@ class Store:
     def all(self, kind: str) -> list[dict]:
         return [json.loads(r[0]) | {"ts": r[1]} for r in
                 self.db.execute("SELECT data, ts FROM events WHERE kind = ? ORDER BY rowid", (kind,))]
+
+
+def halted_since(db) -> int | None:
+    """Unix time of the full stop in force, None while the bot may trade."""
+    row = db.execute("SELECT kind, ts FROM events WHERE kind IN ('halt', 'halt_clear') ORDER BY rowid DESC LIMIT 1").fetchone()
+    return row[1] if row and row[0] == "halt" else None

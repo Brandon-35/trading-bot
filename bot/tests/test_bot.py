@@ -20,6 +20,9 @@ REF = {S: {"price": 60_000.0, "atr": 600.0}}
 class FakeBroker:
     def __init__(self, positions=None, protective=2):
         self.pos, self.protective, self.calls = positions or {}, protective, []
+        self.data, self.last = self, 60_000.0
+
+    def fetch_ticker(self, s): return {"last": self.last}
 
     def positions(self): return dict(self.pos)
     def free_margin(self): return 100.0
@@ -146,3 +149,40 @@ def test_live_close_is_announced_once_with_net_pnl(tmp_path, monkeypatch):
     b.check_closed()
     b.check_closed()                       # same trade never twice
     assert sent == [(S, 0.75, "take_profit", 1.5)]
+
+
+def test_entry_is_sized_on_the_fresh_price_not_the_snapshot(tmp_path):
+    b = FakeBroker()
+    b.last = 60_500.0                       # moved up while the LLM was thinking: the stop is now 1500 away, not 1000
+    x = bot(b, tmp_path)
+    assert "reward/risk" in x.act(d(take_profit=62_000), {}, REF, 100.0, None) and not b.calls
+    assert x.act(d(take_profit=63_000), {}, REF, 100.0, None) is None
+    assert b.calls == [("open", S, "long", 0.001, 59_000, 63_000)]
+    assert x.store.last("trade_open")["price"] == 60_500.0
+
+
+def test_reconcile_ignores_a_position_whose_stop_just_filled(tmp_path, monkeypatch):
+    monkeypatch.setattr(m, "SYMBOLS", [S])
+    b = FakeBroker()
+    b.protective_count = lambda s: 1
+    x = bot(b, tmp_path, mode="demo")
+    seed_fill(x.store.db, S, "buy", 0.002)
+    x.reconcile({S: {"side": "long", "qty": 0.002, "entry": 60_000}})   # stale list, the exchange is already flat
+    assert not b.calls and x.store.last("reconcile_close") is None
+
+
+def test_halted_cycle_keeps_equity_true_and_closes_a_late_bot_position(tmp_path, monkeypatch):
+    from trader import notify
+    monkeypatch.setattr(m, "SYMBOLS", [S])
+    b = FakeBroker({S: {"side": "long", "qty": 0.002, "entry": 60_000}})
+    b.equity = lambda: 11.35
+    x = bot(b, tmp_path, mode="demo")
+    seed_fill(x.store.db, S, "buy", 0.002)
+    x.store.log("equity", equity=11.93, positions={"DOGE/USDT:USDT": {}})
+    x.store.log("halt", equity=11.93)
+    x.cycle()
+    assert b.calls == [("close", S)]
+    sent = []
+    monkeypatch.setattr(notify, "daily", lambda *a: sent.append(a))
+    x.daily_summary()
+    assert sent[0][1:3] == (11.35, []) and sent[0][4] is True

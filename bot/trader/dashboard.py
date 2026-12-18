@@ -22,6 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import httpx
 
 from . import risk, sync
+from .store import halted_since
 
 e = lambda v: html.escape(str(v))   # every value may come from an LLM or a news feed
 STATIC = os.path.join(os.path.dirname(__file__), "static")
@@ -132,7 +133,7 @@ def api_summary(db) -> dict:
             "stats": {"trades": len(tr), "wins": wins, "win_rate": wins / len(tr) * 100 if tr else 0,
                       "realized": sum(t["pnl"] for t in tr), "fees": sum(t["fees"] for t in tr),
                       "funding": sum(t["funding"] for t in tr), "llm_spent": v["llm_spent"], "max_dd_pct": dd},
-            "updated": int(now)}
+            "halted_since": halted_since(db), "updated": int(now)}
 
 
 def api_equity(db) -> dict:

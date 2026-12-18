@@ -1,7 +1,7 @@
 ---
 section: features
-updated: 2026-11-28
-verified_commit: 360d65d
+updated: 2026-12-19
+verified_commit: d8e6763
 ---
 
 | Surface | Feature | Status | Since |
@@ -24,3 +24,5 @@ verified_commit: 360d65d
 | bot | Quản lý vốn v2: 2%/lệnh đến khi chứng minh lợi thế rồi 3%, tổng rủi ro ≤ 10%, thanh lý xa ≥ 2× SL, chốt nửa 2R + trailing | building | - |
 | dashboard | Tab "Thử nghiệm v2" (so sánh 2 nhánh paper) và "Hội đồng AI" (biên bản tranh luận) | shipped | 2026-11-27 |
 | dashboard | Giao diện điện thoại: 6 tab (Lịch sử và Thử nghiệm có mục con), thanh tab dưới đáy + bảng thành thẻ; tab "Hệ thống" (báo cáo đầy đủ); quy đổi VND theo tỉ giá Binance P2P (`/api/fx`); số định dạng vi-VN | shipped | 2026-11-27 |
+| bot | Tự vá lệnh chưa có mã khi đồng bộ; cảnh báo Discord khi hội đồng AI lỗi | building | 2026-12-19 |
+| dashboard | Thẻ "ĐANG DỪNG HẲN" khi vốn dưới sàn | building | 2026-12-19 |

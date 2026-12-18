@@ -99,8 +99,9 @@ def closed(symbol, pnl, why, r=None, reason=""):
     card(f"{'✅ LÃI' if win else '❌ LỖ'} {money(pnl)} · {coin(symbol)}", lines, GREEN if win else RED, reason)
 
 
-def daily(pnl_24h: float, equity: float, open_coins: list, ai_cost: float):
+def daily(pnl_24h: float, equity: float, open_coins: list, ai_cost: float, halted: bool = False):
     card(f"📊 24 giờ qua: {'lãi' if pnl_24h >= 0 else 'lỗ'} {money(pnl_24h)}", [
+        *(["🛑 **Bot đang DỪNG HẲN**, không vào lệnh mới"] if halted else []),
         f"**Vốn hiện tại:** {money(equity, sign=False)}",
         f"**Đang mở:** {', '.join(open_coins) or 'không có'}",
         f"Chi phí AI từ đầu: ${ai_cost:.3f}"], GREEN if pnl_24h >= 0 else RED)
