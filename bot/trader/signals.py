@@ -8,6 +8,8 @@ import statistics
 import time
 from bisect import bisect_right
 
+import httpx
+
 from .market import rsi
 
 EDGE_GATE = {"min_avg_r": 0.10, "min_trades": 150}
@@ -148,6 +150,38 @@ def squeeze(c, btc, i):
     return "long" if c["c"][i] > hi else "short" if c["c"][i] < lo else None
 
 
+# ---------- volatility mode ----------
+VOL_MODE = {"risk_pct": 0.02, "max_same_side": 3}      # read by main.py when volatility_mode() is True
+
+
+def volatility_mode(c: dict, btc: dict, i: int, dvol: float | None = None) -> bool:
+    """True when own 4h ATR% is above its 80th percentile of the previous 540 bars, BTC 24h range > 6 %, or DVOL > 70."""
+    if dvol is not None and dvol > 70:
+        return True
+    if i >= 5:
+        hi, lo = max(btc["h"][i - 5:i + 1]), min(btc["l"][i - 5:i + 1])
+        if (hi - lo) / btc["c"][i] > 0.06:
+            return True
+    if i >= 100:
+        a = _ind(c, "atr14", lambda: atr(c))
+        hist = sorted(a[j] / c["c"][j] for j in range(max(0, i - 540), i))
+        return _atr_pct(c, i) > hist[int(0.8 * (len(hist) - 1))]
+    return False
+
+
+def dvol() -> float | None:
+    """Latest Deribit BTC DVOL (hourly close); None on any error."""
+    try:
+        now = int(time.time() * 1000)
+        r = httpx.get("https://www.deribit.com/api/v2/public/get_volatility_index_data", timeout=5,
+                      params={"currency": "BTC", "resolution": 3600, "start_timestamp": now - 6 * 3_600_000,
+                              "end_timestamp": now})
+        r.raise_for_status()
+        return float(r.json()["result"]["data"][-1][4])
+    except Exception:
+        return None
+
+
 SIGNALS = {"breakout": breakout, "pullback": pullback, "breakout_strong_btc": breakout_strong_btc, "squeeze": squeeze}
 
 
@@ -223,7 +257,7 @@ def scan(ex, symbols: list[str], signal: str | None = None, tf: str = "4h") -> l
             hi, lo = _donch(c, i)
             d, strength, _ = _btc_trend(b, i)
             out.append({"symbol": s, "side": side, "price": c["c"][i], "atr": a, "stop_dist": stop_mult(signal) * a,
-                        "signal": signal, "bar_time": c["t"][i],
+                        "signal": signal, "bar_time": c["t"][i], "vol_mode": volatility_mode(c, b, i),
                         "features": {"rsi": round(rsi(c["c"][:i + 1]), 1), "ema_gap": e20 / e50 - 1,
                                      "atr_pct": a / c["c"][i], "vol_ratio": _vol_ratio(c, i), "donchian_hi": hi,
                                      "donchian_lo": lo, "btc_trend": d, "btc_strength": strength}})
