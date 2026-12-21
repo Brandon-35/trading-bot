@@ -1,7 +1,7 @@
 ---
 section: needs
 updated: 2026-12-21
-verified_commit: d8e6763
+verified_commit: f5c824d
 ---
 
 | Id | What only the founder can do | Exact step | Blocks | Issue |

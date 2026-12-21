@@ -1,11 +1,11 @@
 ---
 section: changelog
 updated: 2026-12-21
-verified_commit: d8e6763
+verified_commit: f5c824d
 ---
 
 ## 0.1.0 — 2026-11-27
-- 2026-12-21 (#23): bot tiền thật chạy v2 (tín hiệu + hội đồng AI duyệt). Trần cứng 1%/lệnh (2% khi biến động), 5x, dừng ngày 6% tính cả lệnh sắp vào, sàn 8 USDT. Cảnh báo Discord: bot ngừng chạy >2 giờ, chạy lại, ví <15 USDT, credit AI <$0,50, nhắc dừng mỗi 6 giờ. Báo cáo ngày có số lệnh đóng và tỷ lệ thắng. Hội đồng AI đọc thêm Polymarket, perp Hyperliquid/Bybit/OKX, Deribit DVOL, tin Binance (chỉ đọc). Thêm nhánh tiền ảo `paper-hyperliquid`. Giới hạn RAM cho mọi container.
+- 2026-12-21 (#23): bot tiền thật chạy v2 (tín hiệu + hội đồng AI duyệt). Trần cứng 1%/lệnh (2% khi biến động), 5x, dừng ngày 6% tính cả lệnh sắp vào, sàn 8 USDT. Cảnh báo Discord: bot ngừng chạy >2 giờ, chạy lại, ví <15 USDT, credit AI <$0,50, nhắc dừng mỗi 6 giờ. Báo cáo ngày có số lệnh đóng và tỷ lệ thắng. Hội đồng AI đọc thêm Polymarket, perp Hyperliquid/Bybit/OKX, Deribit DVOL, tin Binance (chỉ đọc). Thêm nhánh tiền ảo `paper-hyperliquid`. Giới hạn RAM cho mọi container. Backtest 720 ngày (`docs/backtest/2026-12-21-volatility.md`): chế độ biến động không tăng lợi thế (+0,083R so với +0,105R), chỉ tăng cả lãi (+102% lên +133%) lẫn sụt giảm (30,7% lên 40,8%); giữ 2% theo yêu cầu owner. Ngoại lệ D16 đến 23:59 ICT 21/12.
 - 2026-12-19 (#23, chưa deploy): sửa lỗi bot nhận nhầm lệnh của chính nó là lệnh tay (BNB 02/12, −1,85 USDT); hội đồng AI bị cắt JSON do token suy nghĩ (95% lần chạy hỏng); tính khối lượng theo giá mới thay vì giá trước khi gọi AI; lý do đóng SL/TP ghi đúng; báo cáo 8:00 và dashboard hiện trạng thái dừng hẳn cùng vốn thật.
 - 2026-11-28: bot tiền thật chế độ mạnh (owner yêu cầu): rủi ro 10%/lệnh, 10x isolated, dừng ngày 20%, 10 cặp. Thêm chặn stop quá gần giá thanh lý.
 - 2026-11-28: bot tiền thật build lại bản mới (owner đồng ý). Thông báo đưa số tiền lãi/lỗ (USDT ≈ VND) lên tiêu đề; bot tiền thật báo khi sàn tự đóng lệnh SL/TP; tóm tắt 8:00 ghi lãi/lỗ 24 giờ.
