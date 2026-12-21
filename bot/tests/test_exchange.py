@@ -114,10 +114,11 @@ def test_day_start_uses_equity_from_before_midnight(tmp_path):
 
 
 def test_limits_refuse_values_above_plan():
+    # above the hard caps is clamped, never an exception: the server .env still says 10 % / 10x (2026-12-21)
+    assert (Limits(risk_pct=0.10, leverage=10, daily_stop_pct=0.20).risk_pct, Limits(leverage=10).leverage,
+            Limits(daily_stop_pct=0.20).daily_stop_pct) == (0.01, 5, 0.06)
     with pytest.raises(ValueError):
-        Limits(risk_pct=0.11)
-    with pytest.raises(ValueError):
-        Limits(leverage=11)
+        Limits(risk_pct=0)
 
 
 def test_kind_reads_algo_order_type():

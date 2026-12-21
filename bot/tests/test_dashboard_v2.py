@@ -69,8 +69,8 @@ def test_arms_aggregates(srv):
     sig, com = d["arms"]
     assert (sig["name"], com["name"]) == ("signal", "committee")
     assert sig["trades"] == 4 and sig["wins"] == 3 and sig["win_rate"] == 75
-    assert sig["avg_r"] == pytest.approx(0.625) and not sig["edge_gate"]["passed"] and sig["risk_pct"] == 2
-    assert com["edge_gate"] == {"trades_needed": 30, "trades": 30, "avg_r": 1.0, "passed": True} and com["risk_pct"] == 3
+    assert sig["avg_r"] == pytest.approx(0.625) and not sig["edge_gate"]["passed"] and sig["risk_pct"] == 1
+    assert com["edge_gate"] == {"trades_needed": 30, "trades": 30, "avg_r": 1.0, "passed": True} and com["risk_pct"] == 2
     assert com["equity"] == 19.5 and com["open"][0]["symbol"] == "ETH/USDT:USDT" and com["open"][0]["stop"] == 3100
     assert len(com["curve"]) == 31 and com["curve"][0][1] == 18.7392
     assert com["last_scan"]["setups"] == 1 and com["llm_total"] == pytest.approx(0.002) and sig["llm_total"] == 0

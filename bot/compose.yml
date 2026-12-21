@@ -74,8 +74,14 @@ services:
       <<: *env
       MODE: live
       LIVE_CONFIRM: ${LIVE_CONFIRM:-}
-      FLOOR_EQUITY: ${FLOOR_EQUITY:-70}   # full stop below this equity (USDT)
-      RISK_PCT: ${LIVE_RISK_PCT:-0.02}    # own name: RISK_PCT in .env would also reach the paper arms
+      # v2 since 2026-12-21 (issue #23): signal proposes, the LLM committee approves or skips.
+      STRATEGY: v2
+      ARM: committee
+      UNIVERSE_N: "30"
+      LLM_DAILY_USD: "0.15"
+      FLOOR_EQUITY: "8"                   # full stop below this bot capital (USDT); fixed here, not from .env
+      # code clamps these to 1 % risk (2 % in volatility mode), 5x, 6 % daily whatever .env says
+      RISK_PCT: ${LIVE_RISK_PCT:-0.01}    # own name: RISK_PCT in .env would also reach the paper arms
       LEVERAGE: ${LIVE_LEVERAGE:-5}
       DAILY_STOP_PCT: ${LIVE_DAILY_STOP_PCT:-0.06}
       SYMBOLS: ${SYMBOLS:-BTC/USDT:USDT,ETH/USDT:USDT,SOL/USDT:USDT}

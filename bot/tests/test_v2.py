@@ -298,11 +298,11 @@ def test_entry_is_sized_from_base_with_two_percent_risk_and_sl_2atr_tp_2r(tmp_pa
     b = FB(equity=100.0)
     x = bot2(b, tmp_path)
     x.enter(setup(), x.base())
-    # risk 2.00 / stop 5.0 = 0.4 SOL, notional 40 <= margin -> 1x; SL 95, TP1 110 (2R)
-    assert b.calls == [("open_v2", S, "long", 0.4, 95.0, 110.0, 1)]
+    # risk 1.00 / stop 5.0 = 0.2 SOL, notional 20 <= margin -> 1x; SL 95, TP1 110 (2R)
+    assert b.calls == [("open_v2", S, "long", 0.2, 95.0, 110.0, 1)]
     st = x.state[S]
-    assert st["stop"] == 95.0 and st["tp_qty"] == 0.2 and st["lev"] == 1 and not st["tp1_done"]
-    assert x.store.last("trade_open")["risk_pct"] == 0.02
+    assert st["stop"] == 95.0 and st["tp_qty"] == 0.1 and st["lev"] == 1 and not st["tp1_done"]
+    assert x.store.last("trade_open")["risk_pct"] == 0.01
     assert x.store.last("decision")["accepted"] is True
 
 
@@ -313,9 +313,9 @@ def fresh(tmp_path, name, **fb):
 
 
 @pytest.mark.parametrize("price, atr, qty", [
-    (10.0, 0.3, 0.6),      # risk 18.7392 * 2 % = 0.3748 / stop 0.6
-    (5.0, 0.1, 1.8),       # 0.3748 / 0.2
-    (100.0, 1.0, 0.1),     # 0.3748 / 2 = 0.187 -> 0.1 SOL = 10 USDT
+    (10.0, 0.15, 0.6),     # risk 18.7392 * 1 % = 0.1874 / stop 0.3
+    (5.0, 0.05, 1.8),      # 0.1874 / 0.1
+    (100.0, 0.5, 0.1),     # 0.1874 / 1 = 0.187 -> 0.1 SOL = 10 USDT
 ])
 def test_entry_is_sized_from_base_not_wallet(tmp_path, price, atr, qty):
     b, x = fresh(tmp_path, "a", equity=18.7392, free=1000.0)    # a huge wallet changes nothing
@@ -325,13 +325,13 @@ def test_entry_is_sized_from_base_not_wallet(tmp_path, price, atr, qty):
 
 def test_entry_below_min_qty_is_rejected_not_rounded_up(tmp_path):
     b, x = fresh(tmp_path, "a", equity=18.7392)
-    x.enter(setup(price=100.0, atr=1.9), x.base())      # 0.3748 / 3.8 = 0.098 -> rounds down to 0 < min qty 0.1
+    x.enter(setup(price=100.0, atr=0.95), x.base())     # 0.1874 / 1.9 = 0.098 -> rounds down to 0 < min qty 0.1
     assert not b.calls and x.store.last("decision")["reject"].startswith("qty")
 
 
 def test_entry_below_min_notional_is_rejected(tmp_path):
     b, x = fresh(tmp_path, "a", equity=18.7392)
-    x.enter(setup(price=1.0, atr=0.1), x.base())       # 0.3748 / 0.2 = 1.8 SOL * 1 = 1.8 USDT < 5
+    x.enter(setup(price=1.0, atr=0.05), x.base())      # 0.1874 / 0.1 = 1.8 SOL * 1 = 1.8 USDT < 5
     assert not b.calls and "min notional" in x.store.last("decision")["reject"]
 
 
@@ -370,14 +370,14 @@ def test_daily_entry_cap(tmp_path):
 
 
 def test_leverage_comes_from_free_margin_and_liquidation_rejects(tmp_path):
-    b = FB(equity=100.0, free=10.0)
+    b = FB(equity=100.0, free=5.0)
     x = bot2(b, tmp_path)
-    x.enter(setup(), 100.0)                                      # notional 40, 10 margin -> 5x
+    x.enter(setup(), 100.0)                                      # notional 20, 5 margin -> 5x
     assert b.calls[0][-1] == 5
     b2 = FB(equity=100.0, free=3.0)
     y = bot2(b2, tmp_path)
-    y.enter(setup(bar=9), 100.0)                                 # needs 14x > 10x
-    assert not b2.calls and "more than 10x" in y.store.last("decision")["reject"]
+    y.enter(setup(bar=9), 100.0)                                 # needs 8x > the 5x cap
+    assert not b2.calls and "more than 5x" in y.store.last("decision")["reject"]
 
 
 def test_committee_arm_uses_the_leads_numbers_and_skip_is_default(tmp_path):
@@ -407,7 +407,7 @@ def test_halved_risk_after_two_losing_trades(tmp_path):
     x.store.log("trade_close", symbol="X", r=-1.0)
     x.store.log("trade_close", symbol="X", r=-1.0)
     x.enter(setup(), 100.0)
-    assert b.calls[0][3] == 0.2 and x.store.last("trade_open")["risk_pct"] == 0.01
+    assert b.calls[0][3] == 0.1 and x.store.last("trade_open")["risk_pct"] == 0.005
 
 
 # ---- reconcile ----------------------------------------------------------------------------------------------------
@@ -563,3 +563,60 @@ def test_broken_committee_is_reported_once_not_passed_off_as_a_skip(tmp_path, mo
     x.enter(setup(bar=1), 100.0)
     x.enter(setup(bar=2), 100.0)
     assert len(sent) == 1 and x.store.last("decision")["reject"] == "committee error: JSONDecodeError"
+
+
+# ---- v2 live wiring and the 2026-12-21 caps (issue #23) -----------------------------------------------------------
+
+def test_live_env_with_old_aggressive_values_is_clamped_and_uses_binance(tmp_path, monkeypatch):
+    for k, v in {"RISK_PCT": "0.10", "LEVERAGE": "10", "DAILY_STOP_PCT": "0.20", "FLOOR_EQUITY": "8", "ARM": "signal"}.items():
+        monkeypatch.setenv(k, v)
+    made = []
+    monkeypatch.setattr(m, "make_ccxt", lambda mode: made.append(mode) or "EX")
+    monkeypatch.setattr(m, "Binance", lambda ex, syms, lev: type("B", (), {"ex": ex, "lev": lev, "after_order": None})())
+    bot, broker, ex = m.build_v2("live", Store(str(tmp_path / "l.db")))
+    assert made == ["live"] and broker.lev == 5 and callable(broker.after_order)
+    assert m.effective_limits(bot.limits) == "effective limits risk=0.01 vol_risk=0.02 leverage=5 daily=0.06 floor=8 strategy=v2"
+
+
+def test_daily_stop_counts_the_trade_about_to_open(tmp_path):
+    b = FB(equity=100.0)
+    x = bot2(b, tmp_path)
+    x._day_start = 105.5                     # already lost 5.5 today; this entry risks 1.0 -> 6.5 > 6 % of 105.5
+    x.enter(setup(), 100.0)
+    assert not b.calls and "daily loss" in x.store.last("decision")["reject"]
+    x._day_start = 104.0                     # lost 4 + 1 = 5 <= 6.24
+    x.enter(setup(bar=2), 100.0)
+    assert b.calls
+
+
+def test_volatility_mode_doubles_risk_and_allows_a_third_same_side_position(tmp_path):
+    b = FB(equity=100.0)
+    x = bot2(b, tmp_path)
+    for s2 in ("A/USDT:USDT", "B/USDT:USDT"):
+        b.pos[s2] = {"side": "long", "qty": 0.1, "entry": 100.0}
+        x.state[s2] = pos_state(qty0=0.1, stop=99.0)
+    x.enter(setup(), 100.0)
+    assert not b.calls and "max 2 long" in x.store.last("decision")["reject"]
+    x.enter(setup(bar=2) | {"vol_mode": True}, 100.0)
+    assert b.calls[0][3] == 0.4 and x.store.last("trade_open")["risk_pct"] == 0.02   # 2.00 / 5.0
+
+
+def test_volatility_mode_never_lifts_a_halved_risk(tmp_path):
+    x = bot2(FB(), tmp_path)
+    x.store.log("trade_close", symbol="X", r=-1.0)
+    x.store.log("trade_close", symbol="X", r=-1.0)
+    assert x.entry_risk_pct({"vol_mode": True}, x.limits) == 0.005
+
+
+def test_live_floor_closes_bot_positions_only(tmp_path, monkeypatch):
+    from test_bot import seed_fill
+    H = "ETH/USDT:USDT"
+    b = FB({S: {"side": "long", "qty": 0.2, "entry": 100.0}, H: {"side": "long", "qty": 1.0, "entry": 3000.0}})
+    x = bot2(b, tmp_path, mode="live")
+    seed_fill(x.store.db, S, "buy", 0.2)
+    seed_fill(x.store.db, H, "buy", 1.0, bot_fill=False)                 # the owner's hand trade
+    monkeypatch.setattr(x, "base", lambda: 7.0)                            # below the 8 USDT floor
+    x.scan_cycle()
+    assert b.calls == [("close", S)] and m.halted(x.store)
+    x.scan_cycle()                                                         # halted: still never touches the hand trade
+    assert b.calls == [("close", S)]

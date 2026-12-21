@@ -6,28 +6,28 @@ from trader.risk import (V2Limits, check_caps, edge_proven, open_risk, pick_leve
 L = V2Limits()
 
 
-def test_risk_is_two_percent_until_the_edge_gate_passes():
-    assert risk_pct([], L) == 0.02
-    assert risk_pct([0.5] * 29, L) == 0.02                    # 29 trades: not enough evidence
+def test_risk_is_one_percent_until_the_edge_gate_passes():
+    assert risk_pct([], L) == 0.01
+    assert risk_pct([0.5] * 29, L) == 0.01                    # 29 trades: not enough evidence
     assert not edge_proven([0.09] * 30, L)                    # 30 trades but avg 0.09 < 0.10
-    assert risk_pct([0.5] * 30, L) == 0.03                    # 30 trades, avg 0.5R -> proven
+    assert risk_pct([0.5] * 30, L) == 0.02                    # 30 trades, avg 0.5R -> proven
 
 
 def test_risk_halves_after_two_losses_and_a_win_restores_it():
-    assert risk_pct([1, -1], L) == 0.02
-    assert risk_pct([1, -1, -1], L) == 0.01
-    assert risk_pct([1, -1, -1, -1], L) == 0.01               # stays halved, not quartered
-    assert risk_pct([-1, -1, 1], L) == 0.02
-    assert risk_pct([0.5] * 30 + [-1, -1], L) == 0.015       # proven 3 % halved
+    assert risk_pct([1, -1], L) == 0.01
+    assert risk_pct([1, -1, -1], L) == 0.005
+    assert risk_pct([1, -1, -1, -1], L) == 0.005              # stays halved, not quartered
+    assert risk_pct([-1, -1, 1], L) == 0.01
+    assert risk_pct([0.5] * 30 + [-1, -1], L) == 0.01        # proven 2 % halved
 
 
 def test_limits_ceilings():
+    big = V2Limits(risk_pct=0.10, risk_pct_proven=0.05, max_leverage=10, daily_stop_pct=0.20, max_total_risk=0.5)
+    assert (big.risk_pct, big.risk_pct_proven, big.max_leverage, big.daily_stop_pct, big.max_total_risk) == \
+        (0.01, 0.02, 5, 0.06, 0.06)
+    assert big.vol_risk_pct == 0.02
     with pytest.raises(ValueError):
-        V2Limits(risk_pct=0.03)
-    with pytest.raises(ValueError):
-        V2Limits(risk_pct_proven=0.05)
-    with pytest.raises(ValueError):
-        V2Limits(max_leverage=11)
+        V2Limits(risk_pct=0)
 
 
 def test_size_risks_base_times_pct_and_rounds_down():
@@ -64,9 +64,9 @@ def test_caps():
     assert "max positions" in check_caps(three, "short", 1.0, 0, 100, L)
     assert "entries" in check_caps([], "long", 1.0, 6, 100, L)
     assert check_caps([], "long", 1.0, 5, 100, L) is None
-    # total risk <= 10 % of base, including the new trade
-    pos = [{"side": "long", "risk": 4.0}, {"side": "short", "risk": 4.0}]
-    assert check_caps(pos, "long", 2.0, 0, 100, L) is None                   # exactly 10
+    # total risk <= 6 % of base, including the new trade
+    pos = [{"side": "long", "risk": 2.0}, {"side": "short", "risk": 2.0}]
+    assert check_caps(pos, "long", 2.0, 0, 100, L) is None                   # exactly 6
     assert "total open risk" in check_caps(pos, "long", 2.01, 0, 100, L)
 
 
@@ -76,8 +76,15 @@ def test_leverage_is_the_smallest_that_fits_the_margin():
 
 
 def test_leverage_rejects_when_liquidation_is_too_close_or_margin_too_small():
-    lev, why = pick_leverage(100, 12, 100, 6, L)                   # 9x: liq 10.6 away < 2 x 6
+    lev, why = pick_leverage(100, 22, 100, 10, L)                  # 5x: liq 19.5 away < 2 x 10
     assert lev is None and "liquidation" in why
-    lev, why = pick_leverage(400, 30, 100, 1, L)                   # would need 15x
-    assert lev is None and "more than 10x" in why
+    lev, why = pick_leverage(400, 30, 100, 1, L)                   # would need 15x > the 5x cap
+    assert lev is None and "more than 5x" in why
     assert pick_leverage(10, 0, 100, 1, L)[0] is None
+
+
+def test_daily_room_counts_the_next_trade():
+    from trader.risk import daily_room
+    assert daily_room(100.0, 97.0, 2.0, L) is None                   # lost 3 + risks 2 = 5 <= 6
+    assert "daily" in daily_room(100.0, 97.0, 3.5, L)                # 3 + 3.5 > 6
+    assert daily_room(100.0, 104.0, 6.0, L) is None                  # a winning day does not count as loss
