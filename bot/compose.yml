@@ -81,6 +81,9 @@ services:
       UNIVERSE_N: "30"
       LLM_DAILY_USD: "0.15"
       FLOOR_EQUITY: "8"                   # full stop below this bot capital (USDT); fixed here, not from .env
+      # owner's one-off go (2026-12-21 13:10 ICT, issue #23): floor 0 and no daily stop until 23:59 ICT today,
+      # per-trade 1 %, 5x and 6 % open-risk caps stay. Code ignores it after expiry or if set > 24 h ahead.
+      RISK_OVERRIDE_UNTIL: "2026-12-21T16:59:00Z"
       # code clamps these to 1 % risk (2 % in volatility mode), 5x, 6 % daily whatever .env says
       RISK_PCT: ${LIVE_RISK_PCT:-0.01}    # own name: RISK_PCT in .env would also reach the paper arms
       LEVERAGE: ${LIVE_LEVERAGE:-5}

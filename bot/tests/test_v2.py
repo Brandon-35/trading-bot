@@ -667,3 +667,15 @@ def test_bot_state_position_stays_ours_while_fills_lag(tmp_path):
     x.state[S] = pos_state(qty0=0.4)
     assert x.owned(S, {"side": "long", "qty": 0.2})        # TP1 filled, sync not yet
     assert not x.owned(S, {"side": "long", "qty": 0.5})    # bigger than we opened: someone added by hand
+
+
+def test_owner_override_is_temporary_and_keeps_per_trade_caps(monkeypatch):
+    now = 1_797_800_000.0
+    monkeypatch.setenv("RISK_OVERRIDE_UNTIL", "2026-12-21T16:59:00Z")
+    end = 1_797_872_340.0                                    # 2026-12-21T16:59:00Z
+    assert m.override_active(end - 3600) and not m.override_active(end + 1)
+    assert not m.override_active(end - 2 * 86400)            # more than 24 h ahead: never a standing policy
+    monkeypatch.setenv("RISK_OVERRIDE_UNTIL", "garbage")
+    assert not m.override_active(now)
+    o = m.override_limits(V2Limits(risk_pct=0.10, max_leverage=10))
+    assert (o.floor_equity, o.daily_stop_pct, o.risk_pct, o.max_leverage, o.max_total_risk) == (0.0, 1.0, 0.01, 5, 0.06)

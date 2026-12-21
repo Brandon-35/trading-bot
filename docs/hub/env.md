@@ -37,6 +37,7 @@ verified_commit: be91b6e
 | LLM_CREDIT | OpenRouter credit (USD) at BOT_START | bot, dashboard | no |
 | LLM_USAGE_BASELINE | OpenRouter key usage (USD) at BOT_START | bot, dashboard | no |
 | STRATEGY | chiến lược v1 hoặc v2; bot tiền thật dùng v2, đặt trong compose | bot | no |
+| RISK_OVERRIDE_UNTIL | thời điểm hết hạn ngoại lệ một lần của owner (sàn vốn 0, bỏ dừng lỗ ngày); code bỏ qua nếu xa hơn 24 giờ | bot | no |
 | PAPER_VENUE | nhánh paper khớp lệnh theo giá sàn khác (`hyperliquid`) | bot | no |
 | WATCHDOG | `0` tắt luồng cảnh báo trong dashboard | dashboard | no |
 | ARM | nhánh v2: signal (chỉ tín hiệu) hoặc committee (hội đồng AI) | bot | no |

@@ -5,6 +5,7 @@ MODE=paper (default) | demo | live. Live also needs LIVE_CONFIRM=I-ACCEPT-REAL-M
 `python -m trader.main --once` runs one decision cycle and exits (smoke test).
 """
 import dataclasses
+from datetime import datetime
 import json
 import logging
 import math
@@ -437,8 +438,8 @@ class BotV2(Bot):
             for s in list(mine):
                 self.broker.close(s)
             self.store.log("halt", equity=base)
-            notify.send(f"🛑 FULL STOP: base {base:.2f} < {self.limits.floor_equity}. Positions closed. "
-                        "Run `python -m trader.main --clear-halt` to resume.")
+            notify.send(f"🛑 DỪNG HẲN: vốn bot {notify.num(base)} < {notify.num(self.limits.floor_equity)} USDT, đã đóng hết "
+                        "vị thế của bot. Mở lại: `python -m trader.main --clear-halt`.")
             return
         if stop == "daily":
             return
@@ -538,7 +539,7 @@ class BotV2(Bot):
         try:
             fill = self.broker.open_v2(s, side, qty, sl, tp, price, atr, lev)
         except Exception as e:
-            notify.send(f"⚠️ {s} entry failed, flattened: {type(e).__name__}: {e}"[:300])
+            notify.send(f"⚠️ {notify.coin(s)}: vào lệnh lỗi, đã đóng sạch: {type(e).__name__}: {e}"[:300])
             return reject(f"order failed: {type(e).__name__}")
         if not fill:
             return reject("entry not filled (price moved away)")
@@ -573,6 +574,28 @@ class BotV2(Bot):
     def _decision(self, s, side, sl, tp, conf, why, reject):
         self.store.log("decision", symbol=s, action=side if reject is None else "hold", stop_loss=sl, take_profit=tp,
                        confidence=conf, reason=why or reject, accepted=reject is None, reject=reject)
+
+
+def override_active(now: float | None = None) -> bool:
+    """RISK_OVERRIDE_UNTIL (ISO UTC) = the owner's one-off go to trade the whole wallet (floor 0, no daily stop) until
+    then. Ignored when unparsable or more than 24 h ahead, so a stale value can never become a standing policy."""
+    until, now = os.getenv("RISK_OVERRIDE_UNTIL", ""), now or time.time()
+    if not until:
+        return False
+    try:
+        end = datetime.fromisoformat(until.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        log.warning("RISK_OVERRIDE_UNTIL unparsable, ignored")
+        return False
+    return now < end <= now + 86400
+
+
+def override_limits(lim: V2Limits) -> V2Limits:
+    """Per-trade sizing, leverage and open-risk caps stay; only the capital floor and the daily loss stop go."""
+    o = dataclasses.replace(lim)
+    object.__setattr__(o, "floor_equity", 0.0)
+    object.__setattr__(o, "daily_stop_pct", 1.0)
+    return o
 
 
 def effective_limits(lim: V2Limits) -> str:
@@ -623,8 +646,16 @@ def run_v2(mode: str, store: Store):
                     *([f"**Model AI:** {bot.committee.LEAD_MODEL}"] if bot.committee else []), f"`{line}`"])
     sync_last: dict = {}
     last_day, errors, warned = None, 0, {}
+    locked, relaxed = bot.limits, override_limits(bot.limits)
     while True:
         try:
+            want = relaxed if override_active() else locked
+            if bot.limits is not want:           # the owner's temporary override starts or expires
+                bot.limits = want
+                line = effective_limits(want) + (" override=on" if want is relaxed else " override=off")
+                log.info(line)
+                notify.send(("⚠️ Owner cho phép tạm: sàn vốn 0, bỏ dừng lỗ ngày, đến " + os.getenv("RISK_OVERRIDE_UNTIL", "")
+                             if want is relaxed else "✅ Hết hạn cho phép tạm: sàn vốn và dừng lỗ ngày trở lại") + f" `{line}`")
             broker.tick()
             bot.reconcile(broker.positions())
             bot.trail()
