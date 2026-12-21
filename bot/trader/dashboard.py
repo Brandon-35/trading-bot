@@ -72,7 +72,7 @@ def login_page(error: str = "") -> str:
 <title>Bot Giao Dịch · Đăng nhập</title><link rel=icon href=/static/logo.svg type="image/svg+xml">
 <link rel=apple-touch-icon href=/static/logo-180.png>
 <style>body{{font:15px system-ui,-apple-system,"Segoe UI",sans-serif;background:#0b0e11;color:#eaecef;display:grid;place-items:center;min-height:100vh;margin:0}}
-form{{background:#181a20;border:1px solid #2b3139;padding:32px 28px;border-radius:12px;width:min(340px,88vw);display:grid;gap:14px}}
+form{{background:#181a20;border:1px solid #2b3139;padding:32px 28px;border-radius:12px;box-sizing:border-box;width:min(340px,88vw);display:grid;gap:14px}}
 .brand{{display:flex;align-items:center;gap:10px;margin-bottom:6px}}.brand img{{width:36px;height:36px}}
 .brand b{{font-size:20px;display:block}}.brand span{{font-size:12px;color:#848e9c}}
 label{{display:grid;gap:6px;font-size:13px;color:#848e9c}}
