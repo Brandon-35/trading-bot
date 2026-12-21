@@ -112,6 +112,29 @@ services:
       RISK_PCT_PROVEN: ${RISK_PCT_PROVEN:-0.03}
       SIGNAL: ${SIGNAL:-pullback}   # backtest 2026-11-27: 4h pullback +0.127R/trade after fees on 30 alts (720 d)
       UNIVERSE_N: ${UNIVERSE_N:-30}
+  paper-hyperliquid:   # same signal arm priced on Hyperliquid (PAPER_VENUE), to compare venues
+    <<: *bot
+    profiles: [paper2]
+    mem_limit: 300m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/data/paper_hyperliquid.db')<1800 else 1)"]
+      interval: 5m
+      timeout: 10s
+      retries: 2
+      start_period: 5m
+    environment:
+      <<: *env
+      BOT_NAME: paper-hyperliquid
+      STRATEGY: v2
+      ARM: signal
+      PAPER_VENUE: hyperliquid
+      DB_PATH: /data/paper_hyperliquid.db
+      PAPER_START: ${PAPER_START:-18.7392}
+      FLOOR_EQUITY: ${FLOOR_EQUITY_PAPER:-12}
+      RISK_PCT: ${RISK_PCT:-0.02}
+      RISK_PCT_PROVEN: ${RISK_PCT_PROVEN:-0.03}
+      SIGNAL: ${SIGNAL:-pullback}
+      UNIVERSE_N: ${UNIVERSE_N:-30}
   paper-committee:
     <<: *bot
     profiles: [paper2]
