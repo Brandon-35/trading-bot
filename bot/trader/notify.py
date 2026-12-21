@@ -57,7 +57,8 @@ def coin(symbol: str) -> str:
     return symbol.split("/")[0]
 
 
-def card(title: str, lines=(), color: int = GREY, reason: str = ""):
+def card(title: str, lines=(), color: int = GREY, reason: str = "") -> bool:
+    """Post an embed; True only when Discord accepted it."""
     tag = os.getenv("BOT_NAME", "bot")
     desc = "\n".join(lines)
     if reason:
@@ -65,19 +66,23 @@ def card(title: str, lines=(), color: int = GREY, reason: str = ""):
     log.info("%s | %s", title, desc.replace("\n", " | "))
     url = os.getenv("DISCORD_WEBHOOK_URL", "")
     if not url.startswith("https://discord.com/api/webhooks/"):
-        return
+        return False
     embed = {"author": {"name": LABEL.get(tag, tag)}, "title": redact(title)[:250], "description": redact(desc)[:3500],
              "color": color}
     try:
-        httpx.post(url, json={"embeds": [embed]}, timeout=10)
+        r = httpx.post(url, json={"embeds": [embed]}, timeout=10)
+        if r.status_code < 300:
+            return True
+        log.warning("discord failed: HTTP %s", r.status_code)
     except Exception as e:   # an alert failure must never stop trading logic
         log.warning("discord failed: %s", type(e).__name__)
+    return False
 
 
-def send(text: str):
+def send(text: str) -> bool:
     """Plain one-line alert (errors, guards): a grey card, orange-yellow when it is a warning."""
     text = redact(text)
-    card(text[:250], color=YELLOW if text.startswith(("⚠️", "🛑")) else GREY)
+    return card(text[:250], color=YELLOW if text.startswith(("⚠️", "🛑")) else GREY)
 
 
 def opened(symbol, side, qty, entry, sl, tp, lev, risk_usdt, risk_pct, reason, tp_label="Chốt lời", tp_qty=None):
@@ -99,10 +104,15 @@ def closed(symbol, pnl, why, r=None, reason=""):
     card(f"{'✅ LÃI' if win else '❌ LỖ'} {money(pnl)} · {coin(symbol)}", lines, GREEN if win else RED, reason)
 
 
-def daily(pnl_24h: float, equity: float, open_coins: list, ai_cost: float, halted: bool = False):
+def daily(pnl_24h: float, equity: float, open_coins: list, ai_cost: float, halted: bool = False,
+          closed: tuple | None = None):
+    """closed = (closes in 24 h, wins in 24 h, closes all time, wins all time)."""
+    n, w, n_all, w_all = closed or (0, 0, 0, 0)
     card(f"📊 24 giờ qua: {'lãi' if pnl_24h >= 0 else 'lỗ'} {money(pnl_24h)}", [
         *(["🛑 **Bot đang DỪNG HẲN**, không vào lệnh mới"] if halted else []),
         f"**Vốn hiện tại:** {money(equity, sign=False)}",
+        f"**Lệnh đóng 24 giờ:** {n} (thắng {w})",
+        f"**Tỷ lệ thắng từ đầu:** {round(100 * w_all / n_all) if n_all else 0}% trên {n_all} lệnh",
         f"**Đang mở:** {', '.join(open_coins) or 'không có'}",
         f"Chi phí AI từ đầu: ${ai_cost:.3f}"], GREEN if pnl_24h >= 0 else RED)
 

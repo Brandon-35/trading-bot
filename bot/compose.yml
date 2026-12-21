@@ -69,13 +69,23 @@ services:
       LLM_PRICE_OUT: "10.00"
   live:
     <<: *bot
+    mem_limit: 384m   # server swap was full 2026-12-21 (task 9); v1 used ~135 MiB, v2 also loads 3 venues' markets
     profiles: [live]
     environment:
       <<: *env
       MODE: live
       LIVE_CONFIRM: ${LIVE_CONFIRM:-}
-      FLOOR_EQUITY: ${FLOOR_EQUITY:-70}   # full stop below this equity (USDT)
-      RISK_PCT: ${LIVE_RISK_PCT:-0.02}    # own name: RISK_PCT in .env would also reach the paper arms
+      # v2 since 2026-12-21 (issue #23): signal proposes, the LLM committee approves or skips.
+      STRATEGY: v2
+      ARM: committee
+      UNIVERSE_N: "30"
+      LLM_DAILY_USD: "0.15"
+      FLOOR_EQUITY: "8"                   # full stop below this bot capital (USDT); fixed here, not from .env
+      # owner's one-off go (2026-12-21 13:10 ICT, issue #23): floor 0 and no daily stop until 23:59 ICT today,
+      # per-trade 1 %, 5x and 6 % open-risk caps stay. Code ignores it after expiry or if set > 24 h ahead.
+      RISK_OVERRIDE_UNTIL: "2026-12-21T16:59:00Z"
+      # code clamps these to 1 % risk (2 % in volatility mode), 5x, 6 % daily whatever .env says
+      RISK_PCT: ${LIVE_RISK_PCT:-0.01}    # own name: RISK_PCT in .env would also reach the paper arms
       LEVERAGE: ${LIVE_LEVERAGE:-5}
       DAILY_STOP_PCT: ${LIVE_DAILY_STOP_PCT:-0.06}
       SYMBOLS: ${SYMBOLS:-BTC/USDT:USDT,ETH/USDT:USDT,SOL/USDT:USDT}
@@ -96,9 +106,16 @@ services:
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-deepseek/deepseek-v4.1-flash-1017}
       OPENROUTER_PRICE_IN: ${OPENROUTER_PRICE_IN:-0.10}
       OPENROUTER_PRICE_OUT: ${OPENROUTER_PRICE_OUT:-0.50}
+    healthcheck:   # the live loop writes state.heartbeat every pass; unhealthy when older than 5 min
+      test: ["CMD", "python", "-c", "import sqlite3,json,time,sys; r=sqlite3.connect('/data/live.db',timeout=5).execute(\"select value from state where key='heartbeat'\").fetchone(); sys.exit(0 if r and time.time()-json.loads(r[0])['ts']<300 else 1)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
   # v2 paper arms (no Binance keys: public data only). docker compose --profile paper2 up -d --build
   paper-signal:
     <<: *bot
+    mem_limit: 256m   # server swap was full 2026-12-21 (task 9); usage ~120-135 MiB
     profiles: [paper2]
     environment:
       <<: *env
@@ -112,8 +129,32 @@ services:
       RISK_PCT_PROVEN: ${RISK_PCT_PROVEN:-0.03}
       SIGNAL: ${SIGNAL:-pullback}   # backtest 2026-11-27: 4h pullback +0.127R/trade after fees on 30 alts (720 d)
       UNIVERSE_N: ${UNIVERSE_N:-30}
+  paper-hyperliquid:   # same signal arm priced on Hyperliquid (PAPER_VENUE), to compare venues
+    <<: *bot
+    profiles: [paper2]
+    mem_limit: 300m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/data/paper_hyperliquid.db')<1800 else 1)"]
+      interval: 5m
+      timeout: 10s
+      retries: 2
+      start_period: 5m
+    environment:
+      <<: *env
+      BOT_NAME: paper-hyperliquid
+      STRATEGY: v2
+      ARM: signal
+      PAPER_VENUE: hyperliquid
+      DB_PATH: /data/paper_hyperliquid.db
+      PAPER_START: ${PAPER_START:-18.7392}
+      FLOOR_EQUITY: ${FLOOR_EQUITY_PAPER:-12}
+      RISK_PCT: ${RISK_PCT:-0.02}
+      RISK_PCT_PROVEN: ${RISK_PCT_PROVEN:-0.03}
+      SIGNAL: ${SIGNAL:-pullback}
+      UNIVERSE_N: ${UNIVERSE_N:-30}
   paper-committee:
     <<: *bot
+    mem_limit: 320m   # server swap was full 2026-12-21 (task 9); committee also loads 3 venues
     profiles: [paper2]
     environment:
       <<: *env
@@ -137,8 +178,13 @@ services:
     build: .
     restart: unless-stopped
     command: ["python", "-m", "trader.dashboard"]
+    mem_limit: 160m
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
     environment:
       TZ: Asia/Ho_Chi_Minh
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}   # watchdog alerts
       DASH_USER: ${DASH_USER:-brandon}
       DASH_PASSWORD: ${DASH_PASSWORD:-}
       BOT_START: ${BOT_START:-2026-11-27T06:25:00Z}   # bot fills before this are the owner's
@@ -146,6 +192,12 @@ services:
       LLM_CREDIT: ${LLM_CREDIT:-2.0}
       LLM_USAGE_BASELINE: ${LLM_USAGE_BASELINE:-0.00267}
       SYMBOLS: ${SYMBOLS:-BTC/USDT:USDT,ETH/USDT:USDT,SOL/USDT:USDT}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     ports: ["127.0.0.1:8090:8080"]
     networks: [default, edge]
     volumes:

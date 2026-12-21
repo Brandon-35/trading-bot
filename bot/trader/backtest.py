@@ -6,6 +6,7 @@ Funding is ignored. A bar that touches both stop and TP1 counts as stopped (pess
 close. Survivorship bias: the universe is today's top-volume alts, so past results look better than live will.
 """
 import argparse
+import calendar
 import json
 import os
 import statistics
@@ -83,7 +84,8 @@ def simulate(c: dict, btc: dict, signal: str, symbol: str = "") -> list[dict]:
             frac = 0.5 if half else 1.0
             px = c["c"][j]
             r += frac * d * (px - entry) / dist - frac * TAKER * px / dist
-        trades.append({"symbol": symbol, "side": side, "t_in": c["t"][i], "t_out": c["t"][min(j, n - 1)], "r": r})
+        trades.append({"symbol": symbol, "side": side, "t_in": c["t"][i], "t_out": c["t"][min(j, n - 1)], "r": r,
+                       "vol": sg.volatility_mode(c, btc, i)})
         i = max(j, i + 1)
     return trades
 
@@ -115,7 +117,21 @@ def stats(trades: list[dict], days: float) -> dict:
                   "by_year": {y: {"trades": len(v), "avg_r": avg(v)} for y, v in sorted(yr.items())}}
 
 
-def run(data: dict, btc: dict, names: list[str], tf: str = "4h", days: float = 720) -> dict:
+def equity(trades: list[dict], vol_mode: bool, base: float = 0.01, vol: float | None = None) -> dict:
+    """Compound trades in exit order at `base` risk (`vol` risk on vol-mode trades when vol_mode). Concurrency is NOT
+    modelled (symbols simulate independently, so the same-side cap is not applied)."""
+    vol = vol if vol is not None else sg.VOL_MODE["risk_pct"]
+    eq = peak = 1.0
+    dd = 0.0
+    for t in sorted(trades, key=lambda t: t["t_out"]):
+        eq *= max(0.0, 1 + (vol if vol_mode and t["vol"] else base) * t["r"])
+        peak = max(peak, eq)
+        dd = max(dd, 1 - eq / peak)
+    return {"pnl_pct": (eq - 1) * 100, "max_dd_pct": dd * 100, "vol_trades": sum(t["vol"] for t in trades)}
+
+
+def run(data: dict, btc: dict, names: list[str], tf: str = "4h", days: float = 720, window: tuple | None = None,
+        vol_mode: bool = False) -> dict:
     """data = {symbol: Candles}. Returns {"name:tf": stats + {"signal","tf"}}."""
     res = {}
     for name in names:
@@ -123,7 +139,10 @@ def run(data: dict, btc: dict, names: list[str], tf: str = "4h", days: float = 7
         for s, c in data.items():
             if len(c["c"]) > sg.warm(c) + 10:
                 trades += simulate(c, sg.align(c, btc), name, s)
-        res[f"{name}:{tf}"] = stats(trades, days) | {"signal": name, "tf": tf}
+        if window:                                                       # entries inside [start, end) only
+            trades = [t for t in trades if window[0] <= t["t_in"] < window[1]]
+            days = (window[1] - window[0]) / 86_400_000
+        res[f"{name}:{tf}"] = stats(trades, days) | {"signal": name, "tf": tf} | equity(trades, vol_mode)
     return res
 
 
@@ -144,15 +163,29 @@ def main():
     p.add_argument("--tf", default="4h")
     p.add_argument("--days", type=int, default=720)
     p.add_argument("--symbols", type=int, default=12)
+    p.add_argument("--universe", help="comma list of ccxt symbols; skips the exchange call (host without Binance access)")
+    p.add_argument("--vol-mode", action="store_true", help="2%% risk on volatility_mode bars, else 1%%")
+    p.add_argument("--start", help="YYYY-MM-DD, first entry day (UTC)")
+    p.add_argument("--end", help="YYYY-MM-DD, exclusive end day (UTC)")
     a = p.parse_args()
-    import ccxt
-    syms = sg.universe(ccxt.binanceusdm(), a.symbols)
+    ms = lambda d: int(calendar.timegm(time.strptime(d, "%Y-%m-%d")) * 1000)
+    window = (ms(a.start) if a.start else 0, ms(a.end) if a.end else 1 << 62) if a.start or a.end else None
+    if a.universe:
+        syms = a.universe.split(",")
+    else:
+        import ccxt
+        syms = sg.universe(ccxt.binanceusdm(), a.symbols)
     btc = fetch_klines("BTC/USDT:USDT", a.tf, a.days)
     data = {s: fetch_klines(s, a.tf, a.days) for s in syms}
     names = list(sg.SIGNALS) if a.signal == "all" else [a.signal]
-    res = run(data, btc, names, a.tf, a.days)
+    res = run(data, btc, names, a.tf, a.days, window, a.vol_mode)
     print(f"universe ({len(syms)}): {' '.join(s.split('/')[0] for s in syms)}  [survivorship bias; funding ignored]")
     print(table(res))
+    for k, r in res.items():
+        print(f"{k}: vol_mode={a.vol_mode} trades={r['trades']} win={r['win_rate'] * 100:.1f}% avgR={r['avg_r']:+.3f} "
+              f"vol_bars_trades={r['vol_trades']} maxDD={r['max_dd_pct']:.1f}% PnL={r['pnl_pct']:+.1f}%")
+    if window:                                   # windowed runs must not overwrite the full-history edge-gate cache
+        return res
     path = sg.RESULTS_FILE
     old = {}
     if os.path.exists(path):

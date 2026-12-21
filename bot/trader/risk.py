@@ -3,6 +3,16 @@ import math
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_DOWN
 
+# Hard ceilings (owner decision 2026-12-21, issue #23): env values may only lower them. Values above are clamped,
+# never rejected, so a stale .env (it still says 10 % / 10x) cannot crash-loop the container or raise the risk.
+CAPS = {"risk_pct": 0.01, "vol_risk_pct": 0.02, "risk_pct_proven": 0.02, "leverage": 5, "daily_stop_pct": 0.06,
+        "max_total_risk": 0.06}
+
+
+def _clamp(obj, **caps):
+    for k, cap in caps.items():
+        object.__setattr__(obj, k, min(getattr(obj, k), cap))
+
 
 @dataclass(frozen=True)
 class Limits:
@@ -18,11 +28,9 @@ class Limits:
     sl_max_atr: float = 3.0
 
     def __post_init__(self):
-        # hard ceilings; 10 % risk is the owner's decision of 2026-11-28 (D14), above that is a plan change
-        if not 0 < self.risk_pct <= 0.10:
-            raise ValueError("risk_pct must be in (0, 0.10]")
-        if not 1 <= self.leverage <= 10:
-            raise ValueError("leverage must be in [1, 10]")
+        if self.risk_pct <= 0 or self.leverage < 1 or self.daily_stop_pct <= 0:
+            raise ValueError("risk_pct and daily_stop_pct must be > 0, leverage >= 1")
+        _clamp(self, risk_pct=CAPS["risk_pct"], leverage=CAPS["leverage"], daily_stop_pct=CAPS["daily_stop_pct"])
 
 
 def validate(action: str, price: float, stop_loss: float | None, take_profit: float | None,
@@ -87,29 +95,31 @@ def halt_reason(equity: float, day_start_equity: float, limits: Limits) -> str |
 
 @dataclass(frozen=True)
 class V2Limits:
-    risk_pct: float = 0.02           # hard cap until the edge gate passes
-    risk_pct_proven: float = 0.03    # after >= edge_min_trades closed trades with avg net R >= edge_min_avg_r
+    risk_pct: float = 0.01           # hard cap until the edge gate passes
+    risk_pct_proven: float = 0.02    # after >= edge_min_trades closed trades with avg net R >= edge_min_avg_r
     edge_min_trades: int = 30
     edge_min_avg_r: float = 0.10
-    max_total_risk: float = 0.10     # sum of open (qty * stop distance) / base, incl. the new trade
+    max_total_risk: float = 0.06     # sum of open (qty * stop distance) / base, incl. the new trade
     max_positions: int = 3
     max_same_side: int = 2
     max_entries_day: int = 6
-    daily_stop_pct: float = 0.12
-    floor_equity: float = 12.0
-    max_leverage: int = 10
+    daily_stop_pct: float = 0.06     # includes the risk of the next entry (daily_room)
+    floor_equity: float = 8.0
+    max_leverage: int = 5
+    vol_risk_pct: float = 0.02       # risk per trade while signals flag volatility mode
+    vol_max_same_side: int = 3
     maint_margin: float = 0.005      # rough maintenance margin rate used for the liquidation estimate
     liq_mult: float = 2.0            # liquidation must be >= liq_mult * stop distance away
     min_notional: float = 5.0        # never below this, even when the market says less
     sl_min_pct: float = 0.008        # a stop closer than this loses too much to fees (same floor as v1)
 
     def __post_init__(self):
-        if not 0 < self.risk_pct <= 0.02:
-            raise ValueError("risk_pct must be in (0, 0.02]")
-        if not self.risk_pct <= self.risk_pct_proven <= 0.03:
-            raise ValueError("risk_pct_proven must be in [risk_pct, 0.03]")
-        if not 1 <= self.max_leverage <= 10:
-            raise ValueError("max_leverage must be in [1, 10]")
+        if self.risk_pct <= 0 or self.max_leverage < 1 or self.daily_stop_pct <= 0:
+            raise ValueError("risk_pct and daily_stop_pct must be > 0, max_leverage >= 1")
+        _clamp(self, risk_pct=CAPS["risk_pct"], risk_pct_proven=CAPS["risk_pct_proven"],
+               vol_risk_pct=CAPS["vol_risk_pct"], max_leverage=CAPS["leverage"],
+               daily_stop_pct=CAPS["daily_stop_pct"], max_total_risk=CAPS["max_total_risk"])
+        object.__setattr__(self, "risk_pct_proven", max(self.risk_pct_proven, self.risk_pct))
 
 
 def floor_step(x: float, step: float) -> float:
@@ -139,6 +149,15 @@ def size_v2(base: float, rpct: float, stop_dist: float, price: float, step: floa
     if qty * price < need:
         return 0.0, f"notional {qty * price:.2f} < min notional {need}"
     return qty, None
+
+
+def daily_room(day_start: float, base: float, new_risk: float, lim: V2Limits) -> str | None:
+    """The daily stop also counts the trade about to open: 2026-11-30 ended -28 % against a 20 % limit because the
+    limit only looked at losses already taken."""
+    loss = max(0.0, day_start - base)
+    if day_start > 0 and loss + new_risk > lim.daily_stop_pct * day_start + 1e-9:
+        return f"daily loss {loss:.2f} + new risk {new_risk:.2f} > {lim.daily_stop_pct:.0%} of day start"
+    return None
 
 
 def open_risk(side: str, qty: float, entry: float, stop: float) -> float:

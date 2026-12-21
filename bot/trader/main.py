@@ -4,6 +4,8 @@ MODE=paper (default) | demo | live. Live also needs LIVE_CONFIRM=I-ACCEPT-REAL-M
 `python -m trader.main --clear-halt` lifts a full stop after the owner has looked at it.
 `python -m trader.main --once` runs one decision cycle and exits (smoke test).
 """
+import dataclasses
+from datetime import datetime
 import json
 import logging
 import math
@@ -18,8 +20,8 @@ from .exchange import Binance, Paper, make_ccxt
 from .llm import LLM
 from .market import snapshot
 from .news import headlines
-from .risk import (Limits, V2Limits, check_caps, halt_reason, open_risk, pick_leverage, risk_pct, size, size_v2,
-                   validate)
+from .risk import (Limits, V2Limits, check_caps, daily_room, halt_reason, open_risk, pick_leverage, risk_pct, size,
+                   size_v2, validate)
 from .store import Store, halted_since
 
 log = logging.getLogger("bot")
@@ -180,7 +182,17 @@ class Bot:
                                     (int(time.time()) - 86400,)).fetchone()
         eq = e.get("equity", 0)
         notify.daily(eq - (json.loads(ago[0])["equity"] if ago else eq), eq,
-                     [notify.coin(x) for x in (e.get("positions") or {})], cost, halted(self.store))
+                     [notify.coin(x) for x in (e.get("positions") or {})], cost, halted(self.store), self.closed_stats())
+
+    def closed_stats(self, now: float | None = None) -> tuple:
+        """(closes in 24 h, wins in 24 h, closes all time, wins all time): live from the synced fills, paper from
+        the broker's close events."""
+        if self.mode == "paper":
+            rows = [(t["ts"], t["pnl"]) for t in self.store.all("trade_close") if t.get("pnl") is not None]
+        else:
+            rows = [(t["close_time"] / 1000, t["net"]) for t in sync.replay(self.store.db, sync.bot_start_ms())[0]]
+        day = [p for ts, p in rows if ts >= (now or time.time()) - 86400]
+        return len(day), sum(p > 0 for p in day), len(rows), sum(p > 0 for _, p in rows)
 
     def check_closed(self):
         """Live: one card per bot trade the exchange closed (SL/TP fill or a close order), with its net PnL from
@@ -198,7 +210,10 @@ class Bot:
             o = min((x for x in opens if x.get("symbol") == t["symbol"] and x.get("sl")),
                     key=lambda x: abs(x["ts"] - t["open_time"] / 1000), default=None)
             risk = o["qty"] * abs(o["price"] - o["sl"]) if o else 0
-            notify.closed(t["symbol"], t["net"], t["reason"], t["net"] / risk if risk else None)
+            r = t["net"] / risk if risk else None
+            # live closes feed the loss-halving and edge gate (closed_r) like Paper's on_close does
+            self.store.log("trade_close", symbol=t["symbol"], side=t.get("side"), pnl=t["net"], r=r, why=t["reason"])
+            notify.closed(t["symbol"], t["net"], t["reason"], r)
         if top > seen["t"]:
             self.store.log("close_notified", t=top)
 
@@ -230,6 +245,13 @@ class BotV2(Bot):
             else:
                 self.foreign.add(s)
         return out
+
+    def owned(self, symbol: str, p: dict) -> bool:
+        """Also ours while fills lag a TP1/stop fill: same side as our state and no bigger than what we opened."""
+        st = self.state.get(symbol)
+        if st and st["side"] == p["side"] and p["qty"] <= st["qty0"] * (1 + 1e-9):
+            return True
+        return super().owned(symbol, p)
 
     def base(self) -> float:
         """The bot's own money, never the wallet (hand trades move the wallet)."""
@@ -311,7 +333,11 @@ class BotV2(Bot):
             p = positions.get(s)
             if not p or (self.budget and not self.budget.ok()):
                 continue
-            price = float(self.broker.data.fetch_ticker(s)["last"])
+            try:
+                price = float(self.broker.data.fetch_ticker(s)["last"])
+            except Exception as e:
+                log.warning("manage %s ticker: %s", s, type(e).__name__)
+                continue
             sg = 1 if st["side"] == "long" else -1
             pos = {"symbol": s, "side": st["side"], "qty": p["qty"], "entry": st["entry"], "stop": st["stop"],
                    "tp": st["tp"], "atr": st["atr"], "mark": price, "tp1_done": st["tp1_done"],
@@ -341,7 +367,13 @@ class BotV2(Bot):
     def universe(self) -> list[str]:
         day = time.strftime("%Y-%m-%d", time.gmtime())
         if not self._uni or self._uni[0] != day:
-            self._uni = (day, self.signals.universe(self.broker.data, self.universe_n))
+            try:
+                uni = self.signals.universe(self.broker.data, self.universe_n)
+            except Exception as e:
+                log.warning("universe: %s", notify.redact(f"{type(e).__name__}: {e}")[:200])
+                return self._uni[1] if self._uni else []
+            lists = getattr(self.broker.data, "lists", None)      # a paper arm on another venue trades what it lists
+            self._uni = (day, [s for s in uni if lists(s)] if lists else uni)
         return self._uni[1]
 
     def closed_r(self) -> list[float]:
@@ -367,6 +399,24 @@ class BotV2(Bot):
         except Exception:
             return None
 
+    _venue_cache: dict = {}
+
+    @classmethod
+    def _venues(cls, symbol: str, price: float) -> dict:
+        """Read-only context from other venues (Polymarket, Hyperliquid/Bybit/OKX perps, Deribit DVOL), cached 10 min
+        per symbol: it is ~10 HTTP calls and runs inside the 20 s stop loop."""
+        hit = cls._venue_cache.get(symbol)
+        if hit and time.time() - hit[0] < 600:
+            return hit[1]
+        try:
+            from . import venues
+            ctx = venues.context(symbol, price)
+        except Exception as e:
+            log.warning("venues: %s", notify.redact(f"{type(e).__name__}: {e}")[:200])
+            ctx = {}
+        cls._venue_cache[symbol] = (time.time(), ctx)
+        return ctx
+
     @staticmethod
     def _news() -> list:
         try:
@@ -388,11 +438,12 @@ class BotV2(Bot):
             for s in list(mine):
                 self.broker.close(s)
             self.store.log("halt", equity=base)
-            notify.send(f"🛑 FULL STOP: base {base:.2f} < {self.limits.floor_equity}. Positions closed. "
-                        "Run `python -m trader.main --clear-halt` to resume.")
+            notify.send(f"🛑 DỪNG HẲN: vốn bot {notify.num(base)} < {notify.num(self.limits.floor_equity)} USDT, đã đóng hết "
+                        "vị thế của bot. Mở lại: `python -m trader.main --clear-halt`.")
             return
         if stop == "daily":
             return
+        self._day_start = day_start
         syms = self.universe()
         self.signals.store_derivs(self.broker.data, self.store.db, syms)
         sig = self.signal or self.signals.best_signal() or "breakout"
@@ -420,13 +471,15 @@ class BotV2(Bot):
         if len(listed) != len(mine):                 # a position without state: risk unknown, take no more
             return reject("bot position without state")
         lim, today = self.limits, self.entries_today()
+        if setup.get("vol_mode"):              # volatility mode: one more same-side slot, still inside every cap
+            lim = dataclasses.replace(lim, max_same_side=lim.vol_max_same_side)
         if (r := check_caps(listed, side, 0.0, today, base, lim)):
             return reject(r)
         mult, tp_r = (setup.get("stop_dist") or 2.0 * atr) / atr, 2.0     # the signal's own stop (2 ATR today), TP1 at 2R
         why = "signal"
         if self.arm == "committee":
             m = self.broker.market(s)   # no LLM spend on a setup even the lead's tightest stop (1 ATR) cannot size
-            _, r = size_v2(base, risk_pct(self.closed_r(), lim), max(atr, lim.sl_min_pct * price), price,
+            _, r = size_v2(base, self.entry_risk_pct(setup, lim), max(atr, lim.sl_min_pct * price), price,
                            m["precision"]["amount"], m["limits"]["amount"]["min"] or 0, m["limits"]["cost"]["min"] or 0,
                            lim)
             if r:
@@ -435,7 +488,7 @@ class BotV2(Bot):
                 return reject("LLM daily budget used")
             recent = [{k: e.get(k) for k in ("symbol", "side", "r", "why")} for e in self.store.all("trade_close")[-10:]]
             ctx = self._ctx(s, setup) | {"base": round(base, 2),
-                   "news": self._news(),
+                   "news": self._news(), "venues": self._venues(s, price),
                    "open_positions": {x: {"side": self.state[x]["side"], "entry": self.state[x]["entry"],
                                           "stop": self.state[x]["stop"]} for x in mine}}
             res = self.committee.decide(setup, ctx, recent, self.store)
@@ -451,6 +504,17 @@ class BotV2(Bot):
             if not (isinstance(mult, (int, float)) and isinstance(tp_r, (int, float)) and 1.0 <= mult <= 3.0
                     and 1.0 <= tp_r <= 4.0):
                 return reject(f"committee sl_atr/tp_r out of range: {mult}/{tp_r}")
+        if self.mode != "paper":
+            snap = sync.get_state(self.store.db, "live")
+            if not snap or time.time() - snap[1] > 300:   # base() would size on stale capital
+                return reject("live snapshot older than 5 min")
+        try:   # the setup price is the last 4h close; size and place SL/TP from where the market is now
+            last = float(self.broker.data.fetch_ticker(s)["last"])
+        except Exception as e:
+            return reject(f"no fresh price: {type(e).__name__}")
+        if abs(last - price) > 0.25 * atr:
+            return reject(f"price moved {abs(last - price) / atr:.2f} ATR from the setup")
+        price = last
         if not all(isinstance(v, (int, float)) and math.isfinite(v) and v > 0 for v in (price, atr)):
             return reject("non-finite market data")
         dist = mult * atr
@@ -458,13 +522,15 @@ class BotV2(Bot):
             return reject(f"stop too tight: {dist:.6g} < {lim.sl_min_pct:.1%} of price")
         sg = 1 if side == "long" else -1
         sl, tp = price - sg * dist, price + sg * tp_r * dist
-        rp = risk_pct(self.closed_r(), lim)
+        rp = self.entry_risk_pct(setup, lim)
         m = self.broker.market(s)
         qty, r = size_v2(base, rp, dist, price, m["precision"]["amount"], m["limits"]["amount"]["min"] or 0,
                          m["limits"]["cost"]["min"] or 0, lim)
         if r:
             return reject(r)
         if (r := check_caps(listed, side, qty * dist, today, base, lim)):
+            return reject(r)
+        if (r := daily_room(getattr(self, "_day_start", base), base, qty * dist, lim)):
             return reject(r)
         used = sum(self.state[x]["entry"] * mine[x]["qty"] / self.state[x]["lev"] for x in mine)
         lev, r = pick_leverage(qty * price, min(self.broker.free_margin(), base - used), price, dist, lim)
@@ -473,10 +539,14 @@ class BotV2(Bot):
         try:
             fill = self.broker.open_v2(s, side, qty, sl, tp, price, atr, lev)
         except Exception as e:
-            notify.send(f"⚠️ {s} entry failed, flattened: {type(e).__name__}: {e}"[:300])
+            notify.send(f"⚠️ {notify.coin(s)}: vào lệnh lỗi, đã đóng sạch: {type(e).__name__}: {e}"[:300])
             return reject(f"order failed: {type(e).__name__}")
         if not fill:
             return reject("entry not filled (price moved away)")
+        if fill["qty"] * abs(fill["entry"] - sl) > 1.25 * rp * base:    # slipped far past the planned risk
+            self.broker.close(s)
+            notify.send(f"⚠️ {notify.coin(s)}: khớp lệnh trượt giá quá xa, rủi ro vượt kế hoạch, đã đóng ngay")
+            return reject(f"fill risk {fill['qty'] * abs(fill['entry'] - sl):.4f} > 1.25x planned")
         self.state[s] = {"side": side, "qty0": fill["qty"], "entry": fill["entry"], "stop": sl, "stop0": sl, "tp": tp,
                          "tp_qty": fill["tp_qty"], "atr": atr, "dist0": dist, "tp1_done": False,
                          "extreme": fill["entry"], "opened": int(time.time() * 1000), "lev": lev}
@@ -488,13 +558,53 @@ class BotV2(Bot):
         notify.opened(s, side, fill["qty"], fill["entry"], sl, tp, lev, fill["qty"] * dist, rp,
                       "" if why == "signal" else why, tp_label="Chốt ½ ở", tp_qty=fill["tp_qty"])
 
+    def sync_symbols(self) -> list[str]:
+        """Symbols whose fills matter: legacy pairs, open bot state, and anything opened in the last 48 h (a stop can
+        fill after the symbol left the universe). Syncing the whole 30-coin universe every 2 min hits rate limits."""
+        recent = [r[0] for r in self.store.db.execute(
+            "SELECT DISTINCT json_extract(data,'$.symbol') FROM events WHERE kind='trade_open' AND ts >= ?",
+            (int(time.time()) - 48 * 3600,))]
+        return list(dict.fromkeys(SYMBOLS + list(self.state) + [s for s in recent if s]))
+
+    def entry_risk_pct(self, setup: dict, lim: V2Limits) -> float:
+        """The edge-gated risk (halved after two losses); volatility mode lifts it to vol_risk_pct, never above."""
+        rp = risk_pct(self.closed_r(), lim)
+        return max(rp, lim.vol_risk_pct) if setup.get("vol_mode") and rp >= lim.risk_pct else rp
+
     def _decision(self, s, side, sl, tp, conf, why, reject):
         self.store.log("decision", symbol=s, action=side if reject is None else "hold", stop_loss=sl, take_profit=tp,
                        confidence=conf, reason=why or reject, accepted=reject is None, reject=reject)
 
 
-def run_v2(mode: str, store: Store):
-    """v2 loop. Paper only for now (guarded in main): the owner must give a separate go before it trades real money."""
+def override_active(now: float | None = None) -> bool:
+    """RISK_OVERRIDE_UNTIL (ISO UTC) = the owner's one-off go to trade the whole wallet (floor 0, no daily stop) until
+    then. Ignored when unparsable or more than 24 h ahead, so a stale value can never become a standing policy."""
+    until, now = os.getenv("RISK_OVERRIDE_UNTIL", ""), now or time.time()
+    if not until:
+        return False
+    try:
+        end = datetime.fromisoformat(until.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        log.warning("RISK_OVERRIDE_UNTIL unparsable, ignored")
+        return False
+    return now < end <= now + 86400
+
+
+def override_limits(lim: V2Limits) -> V2Limits:
+    """Per-trade sizing, leverage and open-risk caps stay; only the capital floor and the daily loss stop go."""
+    o = dataclasses.replace(lim)
+    object.__setattr__(o, "floor_equity", 0.0)
+    object.__setattr__(o, "daily_stop_pct", 1.0)
+    return o
+
+
+def effective_limits(lim: V2Limits) -> str:
+    return (f"effective limits risk={lim.risk_pct:g} vol_risk={lim.vol_risk_pct:g} leverage={lim.max_leverage} "
+            f"daily={lim.daily_stop_pct:g} floor={lim.floor_equity:g} strategy=v2")
+
+
+def build_v2(mode: str, store: Store):
+    """-> (bot, broker, ex). Live/demo trade on Binance with the bot's own capital; paper fills on live prices."""
     from . import signals
     arm = os.getenv("ARM", "signal")
     if arm not in ("signal", "committee"):
@@ -503,25 +613,56 @@ def run_v2(mode: str, store: Store):
     if arm == "committee":
         from . import committee
         budget = committee.Budget(store)
-    limits = V2Limits(risk_pct=float(os.getenv("RISK_PCT", "0.02")),
-                      risk_pct_proven=float(os.getenv("RISK_PCT_PROVEN", "0.03")),
-                      floor_equity=float(os.getenv("FLOOR_EQUITY", "12")))
-    ex = make_ccxt(mode)
-    on_close = lambda **t: (store.log("trade_close", **t),
-                            notify.closed(t["symbol"], t["pnl"], t["why"], t["r"]))
-    broker = Paper(ex, 1, float(os.getenv("PAPER_START", "18.7392")), on_close,
-                   state=store.last("paper_state"), save=lambda st: store.log("paper_state", **st), funding=False)
+    limits = V2Limits(risk_pct=float(os.getenv("RISK_PCT", "0.01")),
+                      risk_pct_proven=float(os.getenv("RISK_PCT_PROVEN", "0.02")),
+                      daily_stop_pct=float(os.getenv("DAILY_STOP_PCT", "0.06")),
+                      max_leverage=int(os.getenv("LEVERAGE", "5")),
+                      floor_equity=float(os.getenv("FLOOR_EQUITY", "8")))
+    if mode == "paper":
+        ex = make_ccxt(mode)
+        if os.getenv("PAPER_VENUE"):                    # e.g. hyperliquid: fills at that venue's prices
+            from .venues import VenueData
+            ex = VenueData(ex, os.environ["PAPER_VENUE"])
+        on_close = lambda **t: (store.log("trade_close", **t),
+                                notify.closed(t["symbol"], t["pnl"], t["why"], t["r"]))
+        broker = Paper(ex, 1, float(os.getenv("PAPER_START", "18.7392")), on_close,
+                       state=store.last("paper_state"), save=lambda st: store.log("paper_state", **st), funding=False)
+    else:
+        ex = make_ccxt(mode)
+        broker = Binance(ex, [], limits.max_leverage)   # margin mode + leverage are set per symbol in open_v2
+        broker.after_order = lambda s: sync.sync_fills(ex, store.db, [s], sync.bot_start_ms())
     bot = BotV2(broker, store, limits, mode, arm, signals, committee, budget, os.getenv("SIGNAL") or None,
                 int(os.getenv("UNIVERSE_N", "10")))
-    notify.started([f"**Chế độ:** {'tiền ảo' if mode == 'paper' else mode}",
-                     *( [f"**Model AI:** {committee.LEAD_MODEL}"] if committee else [] ),
-                     f"**Dừng hẳn khi vốn <** {notify.num(limits.floor_equity)} USDT"])
-    last_day = None
+    return bot, broker, ex
+
+
+def run_v2(mode: str, store: Store):
+    """v2 loop: 15-min signal scans, hourly committee review, stops checked every 20 s."""
+    from . import watchdog
+    bot, broker, ex = build_v2(mode, store)
+    line = effective_limits(bot.limits)
+    log.info(line)
+    notify.started([f"**Chế độ:** {'tiền ảo' if mode == 'paper' else 'tiền thật' if mode == 'live' else mode}",
+                    *([f"**Model AI:** {bot.committee.LEAD_MODEL}"] if bot.committee else []), f"`{line}`"])
+    sync_last: dict = {}
+    last_day, errors, warned = None, 0, {}
+    locked, relaxed = bot.limits, override_limits(bot.limits)
     while True:
         try:
+            want = relaxed if override_active() else locked
+            if bot.limits is not want:           # the owner's temporary override starts or expires
+                bot.limits = want
+                line = effective_limits(want) + (" override=on" if want is relaxed else " override=off")
+                log.info(line)
+                notify.send(("⚠️ Owner cho phép tạm: sàn vốn 0, bỏ dừng lỗ ngày, đến " + os.getenv("RISK_OVERRIDE_UNTIL", "")
+                             if want is relaxed else "✅ Hết hạn cho phép tạm: sàn vốn và dừng lỗ ngày trở lại") + f" `{line}`")
             broker.tick()
             bot.reconcile(broker.positions())
             bot.trail()
+            if mode != "paper":
+                sync.run(ex, store.db, bot.sync_symbols(), sync_last)
+                bot.check_closed()
+                watchdog.beat(store.db)
             now = time.time()
             for kind, key, ready, fn in (("v2_scan", int(now // 900), now % 900 >= 5, bot.scan_cycle),
                                          ("v2_manage", time.strftime("%Y-%m-%dT%H", time.gmtime(now)),
@@ -534,9 +675,16 @@ def run_v2(mode: str, store: Store):
             if t.tm_hour == 1 and t.tm_yday != last_day:
                 last_day = t.tm_yday
                 bot.daily_summary()
+            errors = 0
         except Exception as e:
+            errors += 1
             log.error("loop error: %s", notify.redact(f"{type(e).__name__}: {e}"))
-            notify.send(f"⚠️ Lỗi vòng lặp: {type(e).__name__}: {e}"[:300])
+            if time.time() - warned.get(type(e).__name__, 0) > 900:     # one card per error type per 15 min
+                warned[type(e).__name__] = time.time()
+                notify.send(f"⚠️ Lỗi vòng lặp: {type(e).__name__}: {e}"[:300])
+            if errors >= 15:   # ~5 min of failures: exit so docker restarts a clean process (stops stay on Binance)
+                notify.send("⚠️ Bot lỗi liên tục 5 phút, tự khởi động lại")
+                sys.exit(1)
         time.sleep(20)
 
 
@@ -558,8 +706,6 @@ def main():
     if strategy not in ("v1", "v2"):
         sys.exit(f"STRATEGY must be v1 or v2, got {strategy!r}")
     if strategy == "v2":
-        if mode != "paper":
-            sys.exit("STRATEGY=v2 runs in MODE=paper only until the owner gives a separate go for live")
         return run_v2(mode, store)
     limits = Limits(leverage=int(os.getenv("LEVERAGE", "5")), risk_pct=float(os.getenv("RISK_PCT", "0.02")),
                     floor_equity=float(os.getenv("FLOOR_EQUITY", "70")),
@@ -571,6 +717,7 @@ def main():
                     state=store.last("paper_state"), save=lambda st: store.log("paper_state", **st))
               if mode == "paper" else Binance(ex, SYMBOLS, limits.leverage))
     bot = Bot(broker, LLM(), store, limits, mode)
+    from . import watchdog
     sync_last: dict = {}
     if mode != "paper":
         broker.after_order = lambda s: sync.sync_fills(ex, store.db, [s], sync.bot_start_ms())
@@ -587,6 +734,7 @@ def main():
             if mode != "paper":
                 sync.run(ex, store.db, SYMBOLS, sync_last)
                 bot.check_closed()
+                watchdog.beat(store.db)
             now = time.time()
             hour_key = time.strftime("%Y-%m-%dT%H", time.gmtime(now))
             done = store.last("cycle")

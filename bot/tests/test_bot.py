@@ -58,7 +58,7 @@ def test_bad_entries_place_no_order(tmp_path, bad, why):
 def test_good_entry_is_sized_and_sent(tmp_path):
     b = FakeBroker()
     assert bot(b, tmp_path).act(d(), {}, REF, 100.0, None) is None
-    assert b.calls == [("open", S, "long", 0.002, 59_000, 62_000)]
+    assert b.calls == [("open", S, "long", 0.001, 59_000, 62_000)]
 
 
 def test_daily_stop_and_limits_block_entries(tmp_path):
@@ -155,9 +155,9 @@ def test_entry_is_sized_on_the_fresh_price_not_the_snapshot(tmp_path):
     b = FakeBroker()
     b.last = 60_500.0                       # moved up while the LLM was thinking: the stop is now 1500 away, not 1000
     x = bot(b, tmp_path)
-    assert "reward/risk" in x.act(d(take_profit=62_000), {}, REF, 100.0, None) and not b.calls
-    assert x.act(d(take_profit=63_000), {}, REF, 100.0, None) is None
-    assert b.calls == [("open", S, "long", 0.001, 59_000, 63_000)]
+    assert "reward/risk" in x.act(d(take_profit=62_000), {}, REF, 200.0, None) and not b.calls
+    assert x.act(d(take_profit=63_000), {}, REF, 200.0, None) is None
+    assert b.calls == [("open", S, "long", 0.001, 59_000, 63_000)]   # 2 USDT / 1500 = 0.00133 -> 0.001
     assert x.store.last("trade_open")["price"] == 60_500.0
 
 

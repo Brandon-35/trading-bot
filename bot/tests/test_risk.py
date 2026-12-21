@@ -30,21 +30,21 @@ def test_stop_floor_and_ceiling():
     assert "too wide" in validate("long", PRICE, 58_000, 66_000, 0.7, ATR, L)
 
 
-def test_size_risks_two_percent_and_rounds_down():
+def test_size_risks_one_percent_and_rounds_down():
     qty, why = size(100, 100, PRICE, 59_000, 0.001, 0.001, 50, L)
     assert why is None
-    assert qty == 0.002                         # 2 USDT / 1000 = 0.002 BTC
+    assert qty == 0.001                         # 1 USDT / 1000 = 0.001 BTC
     assert qty * (PRICE - 59_000) <= 100 * L.risk_pct + 1e-9
 
 
 def test_size_rounds_down_to_step():
-    qty, _ = size(100, 100, 150.0, 147.0, 0.01, 0.01, 5, L)   # 2/3 = 0.6666 SOL
-    assert qty == 0.66
+    qty, _ = size(100, 100, 150.0, 147.0, 0.01, 0.01, 5, L)   # 1/3 = 0.3333 SOL
+    assert qty == 0.33
 
 
 def test_size_skips_below_min_notional():
-    # BTC with a wide stop: 2/1700 = 0.00117 -> 0.001 BTC = 60 USDT < 100 min notional
-    qty, why = size(100, 100, PRICE, 58_300, 0.001, 0.001, 100, L)
+    # BTC: 1/1000 = 0.001 BTC = 60 USDT < 100 min notional
+    qty, why = size(100, 100, PRICE, 59_000, 0.001, 0.001, 100, L)
     assert qty == 0 and "min notional" in why
 
 
@@ -63,6 +63,6 @@ def test_halts():
 
 def test_stop_must_sit_well_inside_liquidation():
     from trader.risk import Limits, validate
-    # 10x isolated: liquidation ~9.5 % away, so a 5 % stop is refused and a 4 % stop passes
-    assert "liquidation" in validate("long", 100, 95, 115, 0.8, 2, Limits(leverage=10, sl_max_atr=10))
-    assert validate("long", 100, 96, 110, 0.8, 2, Limits(leverage=10, sl_max_atr=10)) is None
+    # 5x isolated (10x is clamped): liquidation ~19.5 % away, so a 10 % stop is refused and a 9 % stop passes
+    assert "liquidation" in validate("long", 100, 90, 130, 0.8, 2, Limits(leverage=10, sl_max_atr=10))
+    assert validate("long", 100, 91, 120, 0.8, 2, Limits(leverage=10, sl_max_atr=10)) is None
