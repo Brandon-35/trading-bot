@@ -133,3 +133,13 @@ def test_chat_retries_once_on_5xx(monkeypatch):
         raise AssertionError
     except InternalServerError:
         assert len(n) == 2
+
+
+def test_chat_turns_reasoning_off(monkeypatch):
+    """Hidden reasoning ate max_tokens and cut 95 % of the committee's JSON replies (issue #23)."""
+    seen = {}
+    r = type("R", (), {"usage": None, "choices": [type("C", (), {"finish_reason": "stop", "message": type("M", (), {"content": "{}"})()})()]})()
+    create = lambda **k: (seen.update(k), r)[1]   # noqa: E731
+    monkeypatch.setattr(llm, "_client", lambda: type("C", (), {"chat": type("X", (), {"completions": type("Y", (), {"create": staticmethod(create)})()})()})())
+    llm.chat("m", [])
+    assert seen["extra_body"]["reasoning"] == {"enabled": False} and seen["max_tokens"] >= 1500

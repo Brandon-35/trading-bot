@@ -1,5 +1,6 @@
 """One OpenAI-compatible client for GLM, Kimi, OpenAI and Claude. Any failure means 'hold'."""
 import json
+import logging
 import os
 import time
 from pathlib import Path
@@ -8,6 +9,7 @@ from typing import Literal
 from openai import APIConnectionError, APITimeoutError, InternalServerError, OpenAI
 from pydantic import BaseModel, Field, ValidationError
 
+log = logging.getLogger("llm")
 PROMPT = (Path(__file__).parent.parent / "prompts" / "system.md").read_text()
 
 
@@ -107,14 +109,15 @@ def _client() -> OpenAI:
                   timeout=60, max_retries=0)
 
 
-def chat(model: str, messages: list[dict], max_tokens=600, temperature=0.3, json_mode=True) -> tuple[str, float]:
+def chat(model: str, messages: list[dict], max_tokens=1500, temperature=0.3, json_mode=True) -> tuple[str, float]:
     """One OpenRouter call -> (content, cost_usd). One retry on 5xx/timeout; raises on failure."""
     kw = {"response_format": {"type": "json_object"}} if json_mode else {}
     for attempt in (0, 1):
         try:
             r = _client().chat.completions.create(
                 model=model, messages=messages, max_tokens=max_tokens, temperature=temperature,
-                extra_body={"usage": {"include": True}}, **kw)
+                # hidden reasoning counts against max_tokens and cut the JSON reply in half (issue #23)
+                extra_body={"usage": {"include": True}, "reasoning": {"enabled": False}}, **kw)
             break
         except (APITimeoutError, APIConnectionError, InternalServerError):
             if attempt:
@@ -124,6 +127,8 @@ def chat(model: str, messages: list[dict], max_tokens=600, temperature=0.3, json
     if cost is None and u:
         pin, pout = PRICES.get(model, (0.0, 0.0))
         cost = (u.prompt_tokens * pin + u.completion_tokens * pout) / 1e6
+    if getattr(r.choices[0], "finish_reason", None) == "length":
+        log.warning("%s: reply cut at max_tokens=%s", model, max_tokens)
     return r.choices[0].message.content or "", float(cost or 0.0)
 
 

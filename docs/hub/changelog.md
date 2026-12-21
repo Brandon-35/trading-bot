@@ -1,10 +1,11 @@
 ---
 section: changelog
-updated: 2026-11-28
-verified_commit: be91b6e
+updated: 2026-12-19
+verified_commit: d8e6763
 ---
 
 ## 0.1.0 — 2026-11-27
+- 2026-12-19 (#23, chưa deploy): sửa lỗi bot nhận nhầm lệnh của chính nó là lệnh tay (BNB 02/12, −1,85 USDT); hội đồng AI bị cắt JSON do token suy nghĩ (95% lần chạy hỏng); tính khối lượng theo giá mới thay vì giá trước khi gọi AI; lý do đóng SL/TP ghi đúng; báo cáo 8:00 và dashboard hiện trạng thái dừng hẳn cùng vốn thật.
 - 2026-11-28: bot tiền thật chế độ mạnh (owner yêu cầu): rủi ro 10%/lệnh, 10x isolated, dừng ngày 20%, 10 cặp. Thêm chặn stop quá gần giá thanh lý.
 - 2026-11-28: bot tiền thật build lại bản mới (owner đồng ý). Thông báo đưa số tiền lãi/lỗ (USDT ≈ VND) lên tiêu đề; bot tiền thật báo khi sàn tự đóng lệnh SL/TP; tóm tắt 8:00 ghi lãi/lỗ 24 giờ.
 - 2026-11-28: mọi AI chuyển sang `deepseek/deepseek-v4.1-flash-1017` (owner chốt). Thông báo Discord thành thẻ màu tiếng Việt; AI viết lý do bằng tiếng Việt.

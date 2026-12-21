@@ -121,7 +121,7 @@ class _Run:
         self.store.log("llm_cost", usd=usd, model=model, purpose=purpose)
         return schema.model_validate(_json(text))
 
-    def ask(self, model: str, purpose: str, system: str, user: str, schema, max_tokens=600):
+    def ask(self, model: str, purpose: str, system: str, user: str, schema, max_tokens=1500):
         return self.parse(purpose, model, self.raw(model, system, user, max_tokens), schema)
 
 
@@ -144,7 +144,7 @@ def decide(setup: dict, context: dict, recent: list[dict], store, chat=llm.chat)
 
         def call(name):   # threads only call the model; sqlite writes stay on this thread
             try:
-                return name, run.raw(ANALYST_MODEL, ANALYST_PROMPTS[name] + ANALYST_FORMAT, views[name], 400), None
+                return name, run.raw(ANALYST_MODEL, ANALYST_PROMPTS[name] + ANALYST_FORMAT, views[name], 1500), None
             except Exception as e:
                 return name, None, e
 
@@ -163,13 +163,13 @@ def decide(setup: dict, context: dict, recent: list[dict], store, chat=llm.chat)
                 a["key_points"] = [str(p) for p in a["key_points"]][:4]
         transcript["analysts"] = analysts
         brief = _dump({"setup": setup, "analysts": analysts})
-        bull = run.ask(ANALYST_MODEL, "bull", BULL_PROMPT, brief, Argument, 400)
-        bear = run.ask(ANALYST_MODEL, "bear", BEAR_PROMPT, brief + "\nBULL: " + _dump(bull.model_dump()), Argument, 400)
+        bull = run.ask(ANALYST_MODEL, "bull", BULL_PROMPT, brief, Argument)
+        bear = run.ask(ANALYST_MODEL, "bear", BEAR_PROMPT, brief + "\nBULL: " + _dump(bull.model_dump()), Argument)
         transcript["bull"], transcript["bear"] = bull.model_dump(), bear.model_dump()
         lead_in = _dump({"setup": setup, "equity": context.get("equity"), "open_positions": context.get("open_positions"),
                          "analysts": analysts, "bull": transcript["bull"], "bear": transcript["bear"],
                          "recent_trades": recent[-10:]})
-        lead = run.ask(LEAD_MODEL, "lead", LEAD_PROMPT, lead_in, Lead, 500)
+        lead = run.ask(LEAD_MODEL, "lead", LEAD_PROMPT, lead_in, Lead)
         transcript["lead"] = lead.model_dump()
         res = {"action": lead.action, "side": setup["side"], "confidence": lead.confidence,
                "sl_atr": min(3.0, max(1.0, lead.sl_atr)), "tp_r": min(4.0, max(1.5, lead.tp_r)),
@@ -194,7 +194,7 @@ def manage(position: dict, context: dict, store, chat=llm.chat) -> dict:
             return hold("budget")
         user = _dump({"position": position, "btc": context.get("btc"), "derivs": context.get("derivs") or {},
                       "news": (context.get("news") or [])[:8], "fear_greed": context.get("fear_greed")})
-        m = _Run(store, chat).ask(ANALYST_MODEL, "manage", MANAGE_PROMPT, user, Manage, 300)
+        m = _Run(store, chat).ask(ANALYST_MODEL, "manage", MANAGE_PROMPT, user, Manage)
         if m.action == "tighten":
             side, mark, stop = position["side"], position["mark"], position["stop"]
             ok = m.new_stop is not None and (stop < m.new_stop < mark if side == "long" else mark < m.new_stop < stop)

@@ -183,6 +183,7 @@ async function loadOverview() {
   const k = $('#kpis'); clear(k);
   const st = s.start || {}, nw = s.now || {}, ss = s.stats || {};
   const M = { unit: true, compact: true };
+  if (s.halted_since) k.appendChild(card('Trạng thái', el('span', 'dn', 'ĐANG DỪNG HẲN'), 'Từ ' + new Date(s.halted_since * 1000).toLocaleString('vi-VN'), 'Vốn xuống dưới mức sàn nên bot không vào lệnh mới.'));
   k.appendChild(card('Vốn ban đầu', money(st.capital, M), 'Futures ' + money(st.futures) + ' + credit AI ' + money(st.llm_credit), 'Số tiền bot bắt đầu chạy, gồm tiền giao dịch và tiền trả cho AI.'));
   k.appendChild(card('Giá trị hiện tại', money(nw.value, M), 'Futures ' + money(nw.futures_value) + ' + AI còn ' + money(nw.llm_remaining), 'Tổng tiền bot đang có bây giờ.'));
   k.appendChild(card('Lãi/lỗ ròng', pnl(nw.pnl, M), pctEl(nw.pnl_pct), 'Hiện tại so với vốn ban đầu. Xanh là lãi, đỏ là lỗ.'));

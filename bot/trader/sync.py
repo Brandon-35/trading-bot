@@ -13,6 +13,7 @@ import time
 from collections import Counter
 from datetime import datetime, timezone
 
+import ccxt
 import httpx
 
 from . import notify
@@ -134,6 +135,38 @@ def import_income_csv(db, path: str) -> int:
 
 # ---- fills ----------------------------------------------------------------------------------------------------
 
+def _order_type(o: dict, realized: float) -> str:
+    """A fired SL/TP reaches the order list as a plain MARKET order; only its MARK_PRICE trigger gives it away
+    (the bot's own market exits use CONTRACT_PRICE). Never returns MARKET for an exit, so heal_fills reads it once."""
+    i = o.get("info") or {}
+    typ = i.get("origType") or i.get("type") or ""
+    if typ != "MARKET" or not realized:
+        return typ
+    if i.get("workingType") != "MARK_PRICE":
+        return "MARKET_EXIT"
+    # shortcut: the sign of the PnL tells SL from TP, true for v1's fixed levels; revisit when stops trail live
+    return "STOP_MARKET" if realized < 0 else "TAKE_PROFIT_MARKET"
+
+
+def heal_fills(ex, db, sym: str, bot_start: int, now: int):
+    """Resolve fills whose order was not in the order list yet when the fill was stored (the list lags the trades),
+    and exits stored before _order_type existed. Without this a bot position counts as a hand trade for ever."""
+    rows = db.execute("SELECT order_id, MIN(time_ms), SUM(realized) FROM fills WHERE symbol=? AND time_ms>=? AND "
+                      "(client_id='' OR (bot=1 AND order_type='MARKET' AND realized!=0)) GROUP BY order_id",
+                      (sym, bot_start)).fetchall()
+    for oid, ms, realized in rows:
+        try:
+            o = ex.fetch_order(oid, sym)
+        except Exception as e:
+            log.warning("order %s %s: %s", sym, oid, type(e).__name__)
+            if isinstance(e, ccxt.OrderNotFound) and now - ms > 3_600_000:   # gone for good: stop asking
+                db.execute("UPDATE fills SET client_id='?' WHERE symbol=? AND order_id=? AND client_id=''", (sym, oid))
+            continue
+        c = cid(o)
+        db.execute("UPDATE fills SET client_id=?, order_type=?, bot=? WHERE symbol=? AND order_id=?",
+                   (c or "?", _order_type(o, realized), int(c.startswith(PREFIX)), sym, oid))
+
+
 def sync_fills(ex, db, symbols, bot_start: int, now_ms: int | None = None):
     now = now_ms or int(time.time() * 1000)
     syms = list(dict.fromkeys(symbols))
@@ -156,7 +189,7 @@ def sync_fills(ex, db, symbols, bot_start: int, now_ms: int | None = None):
                     i = tr["info"]
                     o = orders.get(int(i["orderId"]))
                     c = cid(o) if o else ""
-                    typ = ((o or {}).get("info") or {}).get("origType") or ((o or {}).get("info") or {}).get("type") or ""
+                    typ = _order_type(o or {}, float(i.get("realizedPnl") or 0))
                     ms = int(i["time"])
                     db.execute("INSERT OR IGNORE INTO fills VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                                (int(i["id"]), sym, int(i["orderId"]), c, typ, i["side"].lower(), float(i["price"]),
@@ -167,6 +200,7 @@ def sync_fills(ex, db, symbols, bot_start: int, now_ms: int | None = None):
                     break
                 cur = nxt
             t = end + 1
+        heal_fills(ex, db, sym, bot_start, now)
 
 
 def replay(db, bot_start: int):
