@@ -620,3 +620,14 @@ def test_live_floor_closes_bot_positions_only(tmp_path, monkeypatch):
     assert b.calls == [("close", S)] and m.halted(x.store)
     x.scan_cycle()                                                         # halted: still never touches the hand trade
     assert b.calls == [("close", S)]
+
+
+def test_daily_card_counts_closes_and_win_rate(tmp_path, monkeypatch):
+    x = bot2(FB(), tmp_path)
+    for pnl in (1.0, -0.5, 0.3):
+        x.store.log("trade_close", symbol="X", pnl=pnl, r=pnl)
+    sent = []
+    monkeypatch.setattr(m.notify, "card", lambda title, lines, color=0: sent.append(lines))
+    x.daily_summary()
+    assert x.closed_stats() == (3, 2, 3, 2)
+    assert "**Lệnh đóng 24 giờ:** 3 (thắng 2)" in sent[0] and "**Tỷ lệ thắng từ đầu:** 67% trên 3 lệnh" in sent[0]

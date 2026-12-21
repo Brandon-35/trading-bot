@@ -181,7 +181,17 @@ class Bot:
                                     (int(time.time()) - 86400,)).fetchone()
         eq = e.get("equity", 0)
         notify.daily(eq - (json.loads(ago[0])["equity"] if ago else eq), eq,
-                     [notify.coin(x) for x in (e.get("positions") or {})], cost, halted(self.store))
+                     [notify.coin(x) for x in (e.get("positions") or {})], cost, halted(self.store), self.closed_stats())
+
+    def closed_stats(self, now: float | None = None) -> tuple:
+        """(closes in 24 h, wins in 24 h, closes all time, wins all time): live from the synced fills, paper from
+        the broker's close events."""
+        if self.mode == "paper":
+            rows = [(t["ts"], t["pnl"]) for t in self.store.all("trade_close") if t.get("pnl") is not None]
+        else:
+            rows = [(t["close_time"] / 1000, t["net"]) for t in sync.replay(self.store.db, sync.bot_start_ms())[0]]
+        day = [p for ts, p in rows if ts >= (now or time.time()) - 86400]
+        return len(day), sum(p > 0 for p in day), len(rows), sum(p > 0 for _, p in rows)
 
     def check_closed(self):
         """Live: one card per bot trade the exchange closed (SL/TP fill or a close order), with its net PnL from
