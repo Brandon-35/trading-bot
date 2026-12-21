@@ -96,6 +96,12 @@ services:
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-deepseek/deepseek-v4.1-flash-1017}
       OPENROUTER_PRICE_IN: ${OPENROUTER_PRICE_IN:-0.10}
       OPENROUTER_PRICE_OUT: ${OPENROUTER_PRICE_OUT:-0.50}
+    healthcheck:   # the live loop writes state.heartbeat every pass; unhealthy when older than 5 min
+      test: ["CMD", "python", "-c", "import sqlite3,json,time,sys; r=sqlite3.connect('/data/live.db',timeout=5).execute(\"select value from state where key='heartbeat'\").fetchone(); sys.exit(0 if r and time.time()-json.loads(r[0])['ts']<300 else 1)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
   # v2 paper arms (no Binance keys: public data only). docker compose --profile paper2 up -d --build
   paper-signal:
     <<: *bot
@@ -139,6 +145,7 @@ services:
     command: ["python", "-m", "trader.dashboard"]
     environment:
       TZ: Asia/Ho_Chi_Minh
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}   # watchdog alerts
       DASH_USER: ${DASH_USER:-brandon}
       DASH_PASSWORD: ${DASH_PASSWORD:-}
       BOT_START: ${BOT_START:-2026-11-27T06:25:00Z}   # bot fills before this are the owner's
@@ -146,6 +153,12 @@ services:
       LLM_CREDIT: ${LLM_CREDIT:-2.0}
       LLM_USAGE_BASELINE: ${LLM_USAGE_BASELINE:-0.00267}
       SYMBOLS: ${SYMBOLS:-BTC/USDT:USDT,ETH/USDT:USDT,SOL/USDT:USDT}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     ports: ["127.0.0.1:8090:8080"]
     networks: [default, edge]
     volumes:

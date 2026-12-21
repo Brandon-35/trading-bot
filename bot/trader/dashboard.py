@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx
 
-from . import risk, sync
+from . import risk, sync, watchdog
 from .store import halted_since
 
 e = lambda v: html.escape(str(v))   # every value may come from an LLM or a news feed
@@ -515,4 +515,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     if len(os.getenv("DASH_PASSWORD", "")) < 16:
         raise SystemExit("DASH_PASSWORD must be set (16+ chars)")
+    db_path = os.getenv("DASH_DBS", "").split(",")[0] or "/data/live.db"
+    if os.getenv("WATCHDOG") != "0" and os.path.exists(db_path):
+        threading.Thread(target=watchdog.run_forever, args=(db_path,), daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
