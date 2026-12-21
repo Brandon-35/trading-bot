@@ -1,6 +1,6 @@
 ---
 section: env
-updated: 2026-11-28
+updated: 2026-12-21
 verified_commit: be91b6e
 ---
 
@@ -36,7 +36,9 @@ verified_commit: be91b6e
 | START_FUTURES | futures equity (USDT) at BOT_START | bot, dashboard | no |
 | LLM_CREDIT | OpenRouter credit (USD) at BOT_START | bot, dashboard | no |
 | LLM_USAGE_BASELINE | OpenRouter key usage (USD) at BOT_START | bot, dashboard | no |
-| STRATEGY | v1 (mặc định, đang chạy tiền thật) hoặc v2 (chỉ paper đến khi owner đồng ý) | bot | no |
+| STRATEGY | chiến lược v1 hoặc v2; bot tiền thật dùng v2, đặt trong compose | bot | no |
+| PAPER_VENUE | nhánh paper khớp lệnh theo giá sàn khác (`hyperliquid`) | bot | no |
+| WATCHDOG | `0` tắt luồng cảnh báo trong dashboard | dashboard | no |
 | ARM | nhánh v2: signal (chỉ tín hiệu) hoặc committee (hội đồng AI) | bot | no |
 | SIGNAL | tín hiệu v2 (mặc định pullback 4h) | bot | no |
 | UNIVERSE_N | số altcoin quét (mặc định 30 cho paper) | bot | no |
