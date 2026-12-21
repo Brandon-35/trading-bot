@@ -163,14 +163,18 @@ def main():
     p.add_argument("--tf", default="4h")
     p.add_argument("--days", type=int, default=720)
     p.add_argument("--symbols", type=int, default=12)
+    p.add_argument("--universe", help="comma list of ccxt symbols; skips the exchange call (host without Binance access)")
     p.add_argument("--vol-mode", action="store_true", help="2%% risk on volatility_mode bars, else 1%%")
     p.add_argument("--start", help="YYYY-MM-DD, first entry day (UTC)")
     p.add_argument("--end", help="YYYY-MM-DD, exclusive end day (UTC)")
     a = p.parse_args()
     ms = lambda d: int(calendar.timegm(time.strptime(d, "%Y-%m-%d")) * 1000)
     window = (ms(a.start) if a.start else 0, ms(a.end) if a.end else 1 << 62) if a.start or a.end else None
-    import ccxt
-    syms = sg.universe(ccxt.binanceusdm(), a.symbols)
+    if a.universe:
+        syms = a.universe.split(",")
+    else:
+        import ccxt
+        syms = sg.universe(ccxt.binanceusdm(), a.symbols)
     btc = fetch_klines("BTC/USDT:USDT", a.tf, a.days)
     data = {s: fetch_klines(s, a.tf, a.days) for s in syms}
     names = list(sg.SIGNALS) if a.signal == "all" else [a.signal]
