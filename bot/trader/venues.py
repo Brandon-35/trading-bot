@@ -132,3 +132,41 @@ def paper_exchange(venue: str):
 
 def paper_symbol(symbol: str, venue: str, markets=None) -> str | None:
     return map_symbol(symbol, venue, markets)
+
+
+class VenueData:
+    """Price source for a paper arm on another venue: fills, tickers, candles and market limits come from the
+    venue under Binance symbol names; the universe and Binance-only derivatives data still come from Binance."""
+
+    def __init__(self, binance, venue: str, ex=None):
+        self.binance, self.venue, self.ex = binance, venue, ex or paper_exchange(venue)
+        if self.ex is None:
+            raise ValueError(f"unknown paper venue {venue!r}")
+
+    def load_markets(self):
+        self.binance.load_markets()
+        self.ex.load_markets()
+
+    def to_venue(self, symbol: str) -> str:
+        s = map_symbol(symbol, self.venue, self.ex.markets)
+        if s is None:
+            raise ccxt.BadSymbol(f"{symbol} is not listed on {self.venue}")
+        return s
+
+    def lists(self, symbol: str) -> bool:
+        return map_symbol(symbol, self.venue, self.ex.markets) is not None
+
+    def market(self, symbol):
+        return self.ex.market(self.to_venue(symbol))
+
+    def fetch_ticker(self, symbol):
+        return self.ex.fetch_ticker(self.to_venue(symbol))
+
+    def fetch_ohlcv(self, symbol, *a, **k):
+        return self.ex.fetch_ohlcv(self.to_venue(symbol), *a, **k)
+
+    def fetch_funding_rate(self, symbol):
+        return self.ex.fetch_funding_rate(self.to_venue(symbol))
+
+    def __getattr__(self, name):     # everything else (universe tickers, fapi* derivatives endpoints) is Binance
+        return getattr(self.binance, name)

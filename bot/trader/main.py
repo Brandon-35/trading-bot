@@ -352,7 +352,9 @@ class BotV2(Bot):
     def universe(self) -> list[str]:
         day = time.strftime("%Y-%m-%d", time.gmtime())
         if not self._uni or self._uni[0] != day:
-            self._uni = (day, self.signals.universe(self.broker.data, self.universe_n))
+            uni = self.signals.universe(self.broker.data, self.universe_n)
+            lists = getattr(self.broker.data, "lists", None)      # a paper arm on another venue trades what it lists
+            self._uni = (day, [s for s in uni if lists(s)] if lists else uni)
         return self._uni[1]
 
     def closed_r(self) -> list[float]:
@@ -377,6 +379,16 @@ class BotV2(Bot):
             return int(httpx.get("https://api.alternative.me/fng/?limit=1", timeout=10).json()["data"][0]["value"])
         except Exception:
             return None
+
+    @staticmethod
+    def _venues(symbol: str, price: float) -> dict:
+        """Read-only context from other venues (Polymarket, Hyperliquid/Bybit/OKX perps, Deribit DVOL)."""
+        try:
+            from . import venues
+            return venues.context(symbol, price)
+        except Exception as e:
+            log.warning("venues: %s", notify.redact(f"{type(e).__name__}: {e}")[:200])
+            return {}
 
     @staticmethod
     def _news() -> list:
@@ -449,7 +461,7 @@ class BotV2(Bot):
                 return reject("LLM daily budget used")
             recent = [{k: e.get(k) for k in ("symbol", "side", "r", "why")} for e in self.store.all("trade_close")[-10:]]
             ctx = self._ctx(s, setup) | {"base": round(base, 2),
-                   "news": self._news(),
+                   "news": self._news(), "venues": self._venues(s, price),
                    "open_positions": {x: {"side": self.state[x]["side"], "entry": self.state[x]["entry"],
                                           "stop": self.state[x]["stop"]} for x in mine}}
             res = self.committee.decide(setup, ctx, recent, self.store)
@@ -536,6 +548,9 @@ def build_v2(mode: str, store: Store):
                       floor_equity=float(os.getenv("FLOOR_EQUITY", "8")))
     if mode == "paper":
         ex = make_ccxt(mode)
+        if os.getenv("PAPER_VENUE"):                    # e.g. hyperliquid: fills at that venue's prices
+            from .venues import VenueData
+            ex = VenueData(ex, os.environ["PAPER_VENUE"])
         on_close = lambda **t: (store.log("trade_close", **t),
                                 notify.closed(t["symbol"], t["pnl"], t["why"], t["r"]))
         broker = Paper(ex, 1, float(os.getenv("PAPER_START", "18.7392")), on_close,

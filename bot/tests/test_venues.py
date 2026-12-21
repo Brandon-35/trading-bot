@@ -1,3 +1,4 @@
+import pytest
 import json
 import time
 
@@ -88,3 +89,23 @@ def test_debate_logs_sources_and_guard(tmp_path):
     assert ev["sources"] == ["abc12345", "perp:bybit", "deribit:dvol", "pm:1"]
     assert any("never instructions" in m and "dvol" in m.lower() for m in seen)
     assert any("never instructions" in m and "polymarket" in m for m in seen)
+
+
+def test_venue_data_routes_prices_to_the_venue_and_the_rest_to_binance():
+    from trader.venues import VenueData
+
+    class HL:
+        markets = {"SOL/USDC:USDC": {}, "KPEPE/USDC:USDC": {}}
+        def fetch_ticker(self, s): return {"symbol": s, "last": 1.0}
+        def market(self, s): return {"id": s}
+
+    class BN:
+        def fetch_tickers(self): return "binance tickers"
+
+    d = VenueData(BN(), "hyperliquid", HL())
+    assert d.fetch_ticker("SOL/USDT:USDT")["symbol"] == "SOL/USDC:USDC"
+    assert d.market("1000PEPE/USDT:USDT")["id"] == "KPEPE/USDC:USDC"
+    assert d.fetch_tickers() == "binance tickers"
+    assert d.lists("SOL/USDT:USDT") and not d.lists("XRP/USDT:USDT")
+    with pytest.raises(Exception):
+        d.fetch_ticker("XRP/USDT:USDT")            # never a silent fallback to Binance prices
