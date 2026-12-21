@@ -57,6 +57,8 @@ def headlines(limit: int = 20, max_age_h: float = 12) -> list[dict]:
         try:
             r = httpx.get(url, timeout=5, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0"})
             r.raise_for_status()
+            if len(r.content) > 2_000_000:     # a feed is ~100 KB; a huge body is not news, skip it unparsed
+                raise ValueError("feed too large")
             items += parse(r.text, source, now, max_age_h)
         except Exception as e:
             log.warning("news %s failed: %s", source, type(e).__name__)

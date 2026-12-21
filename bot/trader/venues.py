@@ -29,7 +29,7 @@ def parse_polymarket(rows: list[dict], limit: int = 6) -> list[dict]:
         try:
             outcomes, prices = json.loads(m["outcomes"]), json.loads(m["outcomePrices"])
             yes = float(prices[outcomes.index("Yes")])
-            out.append({"id": "pm:" + str(m["id"]), "question": q, "yes_prob": round(yes, 3),
+            out.append({"id": "pm:" + str(m["id"]), "question": q[:200], "yes_prob": round(yes, 3),
                         "volume": round(float(m.get("volume") or 0)), "end_date": (m.get("endDate") or "")[:10]})
         except (KeyError, ValueError, TypeError, IndexError):
             continue

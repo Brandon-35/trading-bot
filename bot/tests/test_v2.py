@@ -319,6 +319,7 @@ def fresh(tmp_path, name, **fb):
 ])
 def test_entry_is_sized_from_base_not_wallet(tmp_path, price, atr, qty):
     b, x = fresh(tmp_path, "a", equity=18.7392, free=1000.0)    # a huge wallet changes nothing
+    b.data.last = price
     x.enter(setup(price=price, atr=atr), x.base())
     assert b.calls and b.calls[0][3] == qty
 
@@ -331,6 +332,7 @@ def test_entry_below_min_qty_is_rejected_not_rounded_up(tmp_path):
 
 def test_entry_below_min_notional_is_rejected(tmp_path):
     b, x = fresh(tmp_path, "a", equity=18.7392)
+    b.data.last = 1.0
     x.enter(setup(price=1.0, atr=0.05), x.base())      # 0.1874 / 0.1 = 1.8 SOL * 1 = 1.8 USDT < 5
     assert not b.calls and "min notional" in x.store.last("decision")["reject"]
 
@@ -631,3 +633,37 @@ def test_daily_card_counts_closes_and_win_rate(tmp_path, monkeypatch):
     x.daily_summary()
     assert x.closed_stats() == (3, 2, 3, 2)
     assert "**Lệnh đóng 24 giờ:** 3 (thắng 2)" in sent[0] and "**Tỷ lệ thắng từ đầu:** 67% trên 3 lệnh" in sent[0]
+
+
+def test_entry_is_refused_when_price_left_the_setup_and_sized_from_the_live_price(tmp_path):
+    b = FB(equity=100.0)
+    x = bot2(b, tmp_path)
+    b.data.last = 101.0                                   # 0.4 ATR away from the 100 setup close
+    x.enter(setup(), 100.0)
+    assert not b.calls and "price moved" in x.store.last("decision")["reject"]
+    b.data.last = 100.5                                   # 0.2 ATR: re-anchored, SL/TP move with it
+    x.enter(setup(bar=2), 100.0)
+    assert b.calls[0][4:6] == (95.5, 110.5)
+
+
+def test_slipped_fill_beyond_planned_risk_is_closed(tmp_path):
+    b = FB(equity=100.0)
+    real = b.open_v2
+    b.open_v2 = lambda *a: real(*a) | {"entry": 102.0}     # filled 2 above the plan: risk 0.2 * 7 = 1.4 > 1.25
+    x = bot2(b, tmp_path)
+    x.enter(setup(), 100.0)
+    assert ("close", S) in b.calls and "fill risk" in x.store.last("decision")["reject"]
+
+
+def test_live_entry_needs_a_fresh_capital_snapshot(tmp_path):
+    b = FB(equity=100.0)
+    x = bot2(b, tmp_path, mode="live")
+    x.enter(setup(), 100.0)
+    assert not b.calls and "snapshot" in x.store.last("decision")["reject"]
+
+
+def test_bot_state_position_stays_ours_while_fills_lag(tmp_path):
+    x = bot2(FB(), tmp_path, mode="live")
+    x.state[S] = pos_state(qty0=0.4)
+    assert x.owned(S, {"side": "long", "qty": 0.2})        # TP1 filled, sync not yet
+    assert not x.owned(S, {"side": "long", "qty": 0.5})    # bigger than we opened: someone added by hand

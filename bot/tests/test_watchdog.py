@@ -81,3 +81,21 @@ def test_test_alert_sends_one(monkeypatch):
     monkeypatch.setattr(notify, "send", got.append)
     assert watchdog.main(["--test-alert"]) == 0
     assert len(got) == 1 and got[0].startswith("[THỬ]")
+
+
+def test_failed_discord_post_is_retried_next_pass(tmp_path, monkeypatch):
+    from trader import sync, watchdog
+    from trader.store import Store
+    db = Store(str(tmp_path / "w.db")).db
+    sync.init(db)
+    sync.set_state(db, "heartbeat", {"ts": 0})
+    db.commit()
+    calls = []
+    monkeypatch.setattr(watchdog.notify, "send", lambda m: calls.append(m) or len(calls) > 1)   # first post fails
+    monkeypatch.setattr(watchdog.time, "sleep", lambda s: (_ for _ in ()).throw(KeyboardInterrupt))
+    for _ in range(2):
+        try:
+            watchdog.run_forever(str(tmp_path / "w.db"))
+        except KeyboardInterrupt:
+            pass
+    assert len(calls) == 2 and all("không chạy" in c for c in calls)

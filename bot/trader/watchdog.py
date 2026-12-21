@@ -78,8 +78,10 @@ def run_forever(db_path: str, every: int = 300):
         try:
             db = _open(db_path)
             try:
-                for m in check(db):
-                    notify.send(m)
+                now = time.time()
+                msgs = check(db, now, dry=True)
+                if all([notify.send(m) for m in msgs]):   # flags are saved only once every alert went out
+                    check(db, now)
             finally:
                 db.close()
         except Exception as e:   # never stop watching
