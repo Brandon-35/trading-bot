@@ -101,11 +101,14 @@ def test_venue_data_routes_prices_to_the_venue_and_the_rest_to_binance():
 
     class BN:
         def fetch_tickers(self): return "binance tickers"
+        def load_markets(self): return {"SOL/USDT:USDT": {}}
 
     d = VenueData(BN(), "hyperliquid", HL())
     assert d.fetch_ticker("SOL/USDT:USDT")["symbol"] == "SOL/USDC:USDC"
     assert d.market("1000PEPE/USDT:USDT")["id"] == "KPEPE/USDC:USDC"
     assert d.fetch_tickers() == "binance tickers"
+    HL.load_markets = lambda self: None
+    assert d.load_markets() == {"SOL/USDT:USDT": {}}
     assert d.lists("SOL/USDT:USDT") and not d.lists("XRP/USDT:USDT")
     with pytest.raises(Exception):
         d.fetch_ticker("XRP/USDT:USDT")            # never a silent fallback to Binance prices

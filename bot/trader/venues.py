@@ -144,8 +144,8 @@ class VenueData:
             raise ValueError(f"unknown paper venue {venue!r}")
 
     def load_markets(self):
-        self.binance.load_markets()
         self.ex.load_markets()
+        return self.binance.load_markets()   # the universe is picked from Binance markets
 
     def to_venue(self, symbol: str) -> str:
         s = map_symbol(symbol, self.venue, self.ex.markets)
