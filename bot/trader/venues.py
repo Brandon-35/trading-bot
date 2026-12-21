@@ -8,7 +8,7 @@ import ccxt
 import httpx
 
 log = logging.getLogger("venues")
-GAMMA = "https://gamma-api.polymarket.com/markets"
+GAMMA_SEARCH = "https://gamma-api.polymarket.com/public-search"
 DERIBIT = "https://www.deribit.com/api/v2/public/get_volatility_index_data"
 TIMEOUT = 5
 _KEYS = ("bitcoin", "btc", "ethereum", "eth ")
@@ -37,14 +37,18 @@ def parse_polymarket(rows: list[dict], limit: int = 6) -> list[dict]:
 
 
 def polymarket() -> list[dict]:
-    try:
-        r = httpx.get(GAMMA, timeout=TIMEOUT, params={"active": "true", "closed": "false", "limit": 300,
-                                                      "order": "volumeNum", "ascending": "false"})
-        r.raise_for_status()
-        return parse_polymarket(r.json())
-    except Exception as e:
-        log.warning("polymarket failed: %s", type(e).__name__)
-        return []
+    """Top volume-active BTC and ETH price markets (3 each) via Gamma public-search; plain /markets rarely lists them."""
+    out = []
+    for q in ("bitcoin price", "ethereum price"):
+        try:
+            r = httpx.get(GAMMA_SEARCH, timeout=TIMEOUT, params={"q": q, "limit_per_type": 5, "events_status": "active"})
+            r.raise_for_status()
+            rows = [m for e in r.json().get("events", []) for m in e.get("markets", [])
+                    if m.get("active") and not m.get("closed")]
+            out += parse_polymarket(rows, 3)
+        except Exception as e:
+            log.warning("polymarket %r failed: %s", q, type(e).__name__)
+    return out
 
 
 def dvol() -> float | None:
