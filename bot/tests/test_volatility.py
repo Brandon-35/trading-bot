@@ -59,4 +59,4 @@ def test_equity_vol_risk():
     off, on = equity(ts, False), equity(ts, True)
     assert round(off["pnl_pct"], 3) == round((0.99 * 1.02 - 1) * 100, 3)
     assert round(on["pnl_pct"], 3) == round((0.98 * 1.02 - 1) * 100, 3)
-    assert on["max_dd_pct"] == 2.0 and on["vol_trades"] == 1
+    assert round(on["max_dd_pct"], 6) == 2.0 and on["vol_trades"] == 1
