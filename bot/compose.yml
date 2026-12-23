@@ -181,6 +181,7 @@ services:
     command: ["python", "-m", "trader.paperx_main"]
     mem_limit: 160m
     cpus: 0.5
+    network_mode: bridge   # outbound only; dev-brandon has no free address pool left for one more compose network
     environment:
       TZ: Asia/Ho_Chi_Minh
       DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
