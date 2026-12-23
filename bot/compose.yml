@@ -173,6 +173,26 @@ services:
       OPENROUTER_PRICE_IN: ${OPENROUTER_PRICE_IN:-0.10}
       OPENROUTER_PRICE_OUT: ${OPENROUTER_PRICE_OUT:-0.50}
       LLM_DAILY_USD: ${LLM_DAILY_USD:-0.10}
+  # Polymarket paper arms on dev-brandon (public data only: no key, no wallet, no order call).
+  #   docker compose -p trading-bot-paperx --profile paperx up -d --build paperx
+  paperx:
+    <<: *bot
+    profiles: [paperx]
+    command: ["python", "-m", "trader.paperx_main"]
+    mem_limit: 160m
+    cpus: 0.5
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+      PX_START: ${PX_START:-200}          # paper capital per arm (USD), the amount the owner plans to deposit
+      PX_ARMS: ${PX_ARMS:-fair,cheap}
+      PX_INTERVAL: ${PX_INTERVAL:-300}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/data/px_heartbeat')<1200 else 1)"]
+      interval: 5m
+      timeout: 10s
+      retries: 2
+      start_period: 3m
   dashboard:   # read-only status page at https://trade.brandondev.online (edge Caddy), login form + signed session cookie in the app
     image: trading-bot:latest
     build: .
