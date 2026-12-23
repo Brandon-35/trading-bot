@@ -1,7 +1,7 @@
 ---
 section: features
-updated: 2026-12-19
-verified_commit: d8e6763
+updated: 2026-12-24
+verified_commit: 9680674
 ---
 
 | Surface | Feature | Status | Since |
@@ -26,3 +26,8 @@ verified_commit: d8e6763
 | dashboard | Giao diện điện thoại: 6 tab (Lịch sử và Thử nghiệm có mục con), thanh tab dưới đáy + bảng thành thẻ; tab "Hệ thống" (báo cáo đầy đủ); quy đổi VND theo tỉ giá Binance P2P (`/api/fx`); số định dạng vi-VN | shipped | 2026-11-27 |
 | bot | Tự vá lệnh chưa có mã khi đồng bộ; cảnh báo Discord khi hội đồng AI lỗi | building | 2026-12-19 |
 | dashboard | Thẻ "ĐANG DỪNG HẲN" khi vốn dưới sàn | building | 2026-12-19 |
+| paper | Engine paper không phụ thuộc sàn (`paperx.py`): khớp theo sổ lệnh thật, trần rủi ro lấy từ `risk.CAPS`, chiến lược không được đặt khối lượng | shipped | 2026-12-24 |
+| paper | Polymarket chỉ đọc (`polymarket.py`): thông tin thị trường, sổ lệnh, lịch sử giá, lệnh khớp; không có key, ví hay lệnh thật; chữ từ thị trường được làm sạch trước khi lưu hoặc gửi | shipped | 2026-12-24 |
+| paper | Hai chiến lược Polymarket chạy paper trên dev-brandon: `fair` (định giá coin theo mô hình) và `cheap` (mua phía giá rẻ), mỗi nhánh 200 USD ảo | shipped | 2026-12-24 |
+| paper | Backtest Polymarket trên dữ liệu thật (`pm_backtest.py fair|cheap|fills`), kết quả ở `docs/backtest/2026-12-24-polymarket.md` | shipped | 2026-12-24 |
+| paper | Bản tin Discord mỗi sáng 8:00 bằng tiếng Việt: lãi lỗ theo R, số lệnh, sụt giảm; không nhắc tên ai | shipped | 2026-12-24 |

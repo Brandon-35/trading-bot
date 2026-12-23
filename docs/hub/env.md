@@ -1,7 +1,7 @@
 ---
 section: env
-updated: 2026-12-21
-verified_commit: f5c824d
+updated: 2026-12-24
+verified_commit: 9680674
 ---
 
 | Name | Purpose | Used by | Secret |
@@ -49,3 +49,7 @@ verified_commit: f5c824d
 | ANALYST_MODEL | AI phân tích + bull/bear (mặc định deepseek/deepseek-v4.1-flash-1017) | bot | no |
 | LLM_DAILY_USD | trần chi phí AI mỗi ngày UTC (mặc định 0.10) | bot | no |
 | ARM_DBS | DB của 2 nhánh paper cho dashboard | dashboard | no |
+| PX_START | vốn ảo mỗi nhánh paper Polymarket (mặc định 200) | paperx | no |
+| PX_ARMS | nhánh paper chạy (mặc định fair,cheap) | paperx | no |
+| PX_INTERVAL | số giây giữa hai lượt quét (mặc định 300) | paperx | no |
+| DATA_DIR | thư mục chứa SQLite của paperx (mặc định /data) | paperx | no |

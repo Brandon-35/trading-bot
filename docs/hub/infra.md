@@ -1,7 +1,7 @@
 ---
 section: infra
-updated: 2026-11-27
-verified_commit: 356f931
+updated: 2026-12-24
+verified_commit: 9680674
 ---
 
 | Component | Where | Address | Notes |
@@ -15,7 +15,7 @@ verified_commit: 356f931
 | SNI | /opt/stalwart-mail/proxy/nginx.conf | :443 → 127.0.0.1:8444 | repo stalwart-mail |
 | DNS | iNET wildcard | *.brandondev.online | không cần record riêng |
 | Binance key | IP whitelist 5.189.155.78 | - | Reading + Futures, rút tiền tắt |
-
+| paper Polymarket | dev-brandon, container trading-bot-paperx-paperx-1 | /var/www/workspace/trading-bot/.worktrees/feat/paper-polymarket/bot | profile `paperx`, project `trading-bot-paperx`, volume `trading-bot-paperx_data` (px_fair.db, px_cheap.db), 160 MB RAM, mạng bridge mặc định; `.env` (600) chỉ có DISCORD_WEBHOOK_URL. Chạy ở dev-brandon vì chỉ cần API công khai; Binance chặn IP dev-brandon nên các nhánh paper Binance ở lại server production |
 ## Deploy
 ```bash
 rsync -az --delete --exclude .venv --exclude data --exclude .env --exclude __pycache__ bot/ server-brandon-service:/opt/services/trading-bot/
@@ -31,3 +31,12 @@ Dừng bot không đóng vị thế: SL/TP vẫn nằm trên sàn.
 
 ## Health
 https://trade.brandondev.online/health → 200 `ok` = đang chạy; `/` chuyển tới `/login` khi chưa đăng nhập
+
+## Paper Polymarket (dev-brandon)
+```bash
+ssh dev-brandon 'cd /var/www/workspace/trading-bot/.worktrees/feat/paper-polymarket && git fetch -q origin main && git checkout -q --detach origin/main && cd bot && docker compose -p trading-bot-paperx --profile paperx up -d --build paperx'
+ssh dev-brandon 'docker logs --tail 20 trading-bot-paperx-paperx-1'          # xem lượt quét gần nhất
+ssh dev-brandon 'docker compose -p trading-bot-paperx --profile paperx stop paperx'   # dừng; dữ liệu nằm trong volume
+```
+Sao lưu dữ liệu paper production trước khi bật lại ngày 2026-12-24: `server-brandon-service:~/backups/trading-bot-20261224/data.tgz`.
+

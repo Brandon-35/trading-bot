@@ -1,7 +1,7 @@
 ---
 section: decisions
-updated: 2026-12-21
-verified_commit: f5c824d
+updated: 2026-12-24
+verified_commit: 9680674
 ---
 
 | Id | Date | Decision | Reason | Status |
@@ -21,4 +21,9 @@ verified_commit: f5c824d
 | D13 | 2026-11-28 | Mọi AI (v1 live + hội đồng v2: phân tích, bull/bear, lead) dùng `deepseek/deepseek-v4.1-flash-1017` | owner chốt; bản DeepSeek Flash mới nhất, $0,15/$0,6 mỗi 1M token, structured output chạy được, ~1,8 s/lần | active |
 | D14 | 2026-11-28 | Bot tiền thật: rủi ro 10%/lệnh, đòn bẩy 10x isolated, dừng ngày khi lỗ 20%, 10 cặp (BTC ETH SOL BNB XRP DOGE ADA LINK SUI AVAX); paper giữ 2%, 5x, 3 cặp | owner muốn thử 18→180 USDT trong 1 tháng, đã được báo Monte Carlo (+0,15R/lệnh, rủi ro 10%: ~26% đạt 10x, ~72% cháy). Code thêm chặn stop phải nằm trong ½ khoảng cách thanh lý | superseded by D15 |
 | D15 | 2026-12-21 | Bot tiền thật chuyển sang v2 (tín hiệu pullback 4h đề xuất, hội đồng AI chỉ duyệt/bỏ). Trần cứng trong code: 1%/lệnh, 2% khi biến động mạnh, tối đa 5x, dừng ngày 6% tính cả rủi ro lệnh sắp vào, tổng rủi ro mở ≤ 6%, sàn 8 USDT. `.env` cao hơn bị ép xuống, không báo lỗi | 18 lệnh thật lỗ −7,39 USDT; 9/18 lệnh vào sai giá do bug; ngày 30/11 lỗ −28% dù giới hạn 20%. Mở lại bot chỉ khi owner đồng ý | active |
-| D16 | 2026-12-21 | Ngoại lệ một lần: owner cho bot tiền thật được tiêu hết ví (sàn vốn 0, bỏ dừng lỗ ngày) đến 23:59 ICT 21/12 (`RISK_OVERRIDE_UNTIL`); vẫn giữ 1%/lệnh, tối đa 5x, tổng rủi ro mở ≤ 6%. Hết hạn thì tự về D15 | owner chỉ thị 13:10 ICT 21/12 qua session cha, "cho phép lần này thôi vì giờ đang chạy nâng cấp" | active đến 23:59 ICT 21/12 |
+| D16 | 2026-12-21 | Ngoại lệ một lần: owner cho bot tiền thật được tiêu hết ví (sàn vốn 0, bỏ dừng lỗ ngày) đến 23:59 ICT 21/12 (`RISK_OVERRIDE_UNTIL`); vẫn giữ 1%/lệnh, tối đa 5x, tổng rủi ro mở ≤ 6%. Hết hạn thì tự về D15 | owner chỉ thị 13:10 ICT 21/12 qua session cha, "cho phép lần này thôi vì giờ đang chạy nâng cấp" | expired 2026-12-21 23:59 ICT |
+| D17 | 2026-12-24 | Bot tiền thật tạm dừng đến 2027-01-15. Trong thời gian này Claude không rút tiền, không nạp tiền, không tạo API key mới có quyền giao dịch. Khi mở lại, owner tự nạp 200 USD | 18 lệnh thật lỗ −7,39 USDT; cần dữ liệu paper trước khi dùng tiền thật lần nữa | active |
+| D18 | 2026-12-24 | Mặc định cho ngày 2027-01-15: KHÔNG mở lại tiền thật nếu chưa có ít nhất 30 lệnh paper với trung bình từ +0,10R/lệnh. Bật lại các nhánh paper ngay để thu dữ liệu (paper-signal, paper-committee, paper-hyperliquid chạy lại từ 2026-12-24) | owner chưa trả lời nên áp dụng mặc định an toàn; cùng ngưỡng với D12 | active |
+| D19 | 2026-12-24 | Mảng "kiếm tiền thêm" (Polymarket và các sàn khác) chỉ gồm nghiên cứu, code, backtest và paper. Không có lệnh thật, không nạp ví, không tạo key có quyền giao dịch. Module `polymarket.py` chỉ gọi API công khai dạng đọc | quyết định của phiên điều phối theo chỉ thị owner 2026-12-24; Polymarket chặn IP của cả hai server (Mỹ, Pháp); nghiên cứu kết luận nên coi Polymarket từ Việt Nam là bị cấm (đặt cược ăn tiền qua mạng không phép, trang bị chặn; độ tin cậy trung bình đến cao, chưa có văn bản nêu đích danh). Kết quả paper Polymarket không dùng để mở tiền thật khi pháp lý chưa đổi, xem `docs/research/2026-12-24-polymarket-va-chien-luoc.md` | active |
+| D20 | 2026-12-24 | Paper Polymarket dùng đúng trần của bot thật (`risk.CAPS`): rủi ro 1% vốn/lệnh, tổng rủi ro mở ≤ 6%, dừng ngày 6% tính cả lệnh sắp vào, đòn bẩy 1x (trần 5x), sàn vốn cùng tỉ lệ 8/18,74. Định nghĩa R cho hợp đồng nhị phân: 1R = toàn bộ tiền mua + phí (không có cắt lỗ chắc chắn). Khối lượng do engine tính, chiến lược không được đặt size. Vốn ảo 200 USD mỗi nhánh | với 200 USD thì 1% = 2 USD, lệnh tối thiểu 5 cổ phần nên chỉ mua được phía giá ≤ 0,40; không bao giờ làm tròn lên mức tối thiểu | active |
+

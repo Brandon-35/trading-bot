@@ -2,6 +2,7 @@
 
 - `bot/`: LLM-driven Binance USDⓈ-M futures bot (Python 3.12, ccxt). Tests: `cd bot && uv run pytest -q`.
 - Production: server-brandon-service `/opt/services/trading-bot` (rsync `bot/` + docker compose, profiles `live` and `dashboard`); dashboard https://trade.brandondev.online. Deploy steps: `docs/hub/infra.md`.
+- Polymarket paper arms (`trader/paperx*.py`, `polymarket.py`, `pm_*.py`): read-only public data, run on dev-brandon (`docs/hub/infra.md`). Never add an order, wallet or key path there.
 - Real money: never start or change the `live` service without the owner's explicit go; `.env` on the server holds the keys (mode 600), never print or commit it.
 - Plan and decisions: `docs/plans/2026-11-27-llm-futures-bot.md`, issue #1.
 
