@@ -1,7 +1,7 @@
 ---
 section: decisions
 updated: 2026-12-24
-verified_commit: f5c824d
+verified_commit: 3fea5b1
 ---
 
 | Id | Date | Decision | Reason | Status |
@@ -26,3 +26,4 @@ verified_commit: f5c824d
 | D18 | 2026-12-24 | Mặc định cho ngày 2027-01-15: KHÔNG mở lại tiền thật nếu chưa có ít nhất 30 lệnh paper với trung bình từ +0,10R/lệnh. Bật lại các nhánh paper ngay để thu dữ liệu (paper-signal, paper-committee, paper-hyperliquid chạy lại từ 2026-12-24) | owner chưa trả lời nên áp dụng mặc định an toàn; cùng ngưỡng với D12 | active |
 | D19 | 2026-12-24 | Mảng "kiếm tiền thêm" (Polymarket và các sàn khác) chỉ gồm nghiên cứu, code, backtest và paper. Không có lệnh thật, không nạp ví, không tạo key có quyền giao dịch. Module `polymarket.py` chỉ gọi API công khai dạng đọc | quyết định của phiên điều phối theo chỉ thị owner 2026-12-24; Polymarket chặn IP của cả hai server (Mỹ, Pháp) và vị trí pháp lý tại Việt Nam chưa rõ, xem `docs/research/2026-12-24-polymarket-va-chien-luoc.md` | active |
 | D20 | 2026-12-24 | Paper Polymarket dùng đúng trần của bot thật (`risk.CAPS`): rủi ro 1% vốn/lệnh, tổng rủi ro mở ≤ 6%, dừng ngày 6% tính cả lệnh sắp vào, đòn bẩy 1x (trần 5x), sàn vốn cùng tỉ lệ 8/18,74. Định nghĩa R cho hợp đồng nhị phân: 1R = toàn bộ tiền mua + phí (không có cắt lỗ chắc chắn). Khối lượng do engine tính, chiến lược không được đặt size. Vốn ảo 200 USD mỗi nhánh | với 200 USD thì 1% = 2 USD, lệnh tối thiểu 5 cổ phần nên chỉ mua được phía giá ≤ 0,40; không bao giờ làm tròn lên mức tối thiểu | active |
+

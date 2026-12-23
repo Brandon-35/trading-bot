@@ -168,6 +168,14 @@ def test_thin_book_is_skipped(acct):
     assert acct.enter(intent())[1] == "book too thin at the limit price"
 
 
+def test_bad_book_numbers_never_become_a_position(acct, monkeypatch):
+    acct.v.books["tok"] = {"bids": [], "asks": [(float("nan"), 100)]}
+    assert acct.enter(intent())[0] is None and acct.cash == 200
+    monkeypatch.setattr(pm, "_get", lambda url, **kw: {"bids": [{"price": "NaN", "size": "5"}, {"price": "0.2", "size": "9"}],
+                                                        "asks": [{"price": "7", "size": "5"}, {"price": "0.3", "size": "inf"}]})
+    assert pm.book("x") == {"bids": [(0.2, 9.0)], "asks": []}
+
+
 # ---- strategies -------------------------------------------------------------------------------------------------
 
 def test_parse_strike_reads_one_strict_pattern_only():

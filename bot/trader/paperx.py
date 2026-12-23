@@ -136,6 +136,8 @@ class Account:
         got = floor_step(got, it.step)
         if got < it.min_qty:
             return None, "book too thin at the limit price"
+        if not (math.isfinite(avg) and it.stop < avg <= it.limit + 1e-9):   # a venue adapter returned a bad level
+            return None, "bad fill price"
         fee_in = venue.fee(it.fee_rate, avg, got)
         cost = got * avg / self.lim.leverage + fee_in
         if cost > self.cash:

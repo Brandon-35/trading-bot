@@ -1,7 +1,7 @@
 ---
 section: flows
-updated: 2026-11-27
-verified_commit: 1728129
+updated: 2026-12-24
+verified_commit: 3fea5b1
 ---
 
 ## Chu kỳ giao dịch mỗi giờ
@@ -62,4 +62,24 @@ edge: bot -> bpriv | lệnh ký HMAC
 edge: bot -> db | events
 edge: db -> dash | đọc
 edge: bot -> disc | webhook
+```
+
+## Paper Polymarket (không có lệnh thật)
+```flow
+kind: data
+node: pm | Polymarket API công khai | external | Gamma, CLOB /book, Data API v2
+node: okx | OKX giá spot | external | nến 1h và giá hiện tại
+node: scan | Chiến lược fair, cheap | step | chỉ nêu mua gì và giá tệ nhất
+node: caps | Trần rủi ro | decision | 1%/lệnh, tổng 6%, dừng ngày 6%, sàn vốn
+node: fill | Khớp ảo theo sổ lệnh | step | khối lượng do engine tính
+node: db | SQLite px_fair, px_cheap | store | dev-brandon
+node: disc | Discord | external | bản tin 8:00, không nhắc tên
+edge: pm -> scan | giá, sổ lệnh
+edge: okx -> scan | spot, biến động
+edge: scan -> caps | ý định mua
+edge: caps -> fill | đạt
+edge: caps -> db | bị loại, ghi lý do
+edge: fill -> db | px_open, px_close
+edge: pm -> db | kết quả thị trường
+edge: db -> disc | tổng kết theo R
 ```

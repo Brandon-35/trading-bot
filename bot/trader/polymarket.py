@@ -102,7 +102,9 @@ def events(**params) -> list[dict]:
 def book(token: str) -> dict:
     """{'bids': [(price, size)] best first, 'asks': [(price, size)] best first}."""
     b = _get(CLOB + "/book", token_id=token)
-    side = lambda rows, rev: sorted(((float(x["price"]), float(x["size"])) for x in rows or []), reverse=rev)  # noqa: E731
+    def side(rows, rev):   # third-party numbers: keep only real price levels (drops NaN, inf, 0 and out-of-range)
+        lv = ((float(x["price"]), float(x["size"])) for x in rows or [])
+        return sorted(((p, q) for p, q in lv if 0 < p < 1 and 0 < q < 1e12), reverse=rev)
     return {"bids": side(b.get("bids"), True), "asks": side(b.get("asks"), False)}
 
 
