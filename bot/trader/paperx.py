@@ -11,12 +11,16 @@ enforceable stop (a binary outcome token) has stop 0, so 1R = the whole premium 
 
 shortcut: long-only (buying a token, incl. the NO token); short perps need a margin model, add it with the first
 perp strategy."""
+import logging
 import math
 import time
 from dataclasses import dataclass, field
 
 from .risk import CAPS, _clamp, daily_room, floor_step
 from .store import Store
+
+
+log = logging.getLogger("paperx")
 
 
 @dataclass(frozen=True)
@@ -72,6 +76,12 @@ def fill_sell(bids: list[tuple], qty: float) -> tuple[float, float]:
     return (got, cash / got) if got > 0 else (0.0, 0.0)
 
 
+def mark(bids: list[tuple], qty: float) -> float:
+    """Per-unit value if the whole position were sold into the bids now; what the book cannot absorb counts as 0."""
+    got, avg = fill_sell(bids, qty)
+    return got * avg / qty if qty > 0 else 0.0
+
+
 class Account:
     """One arm: cash, open positions and the day's counters, persisted as 'px_state' events in its Store."""
 
@@ -124,31 +134,41 @@ class Account:
             return None, "bad intent"
         venue = self.venues[it.venue]
         budget = self.equity() * self.lim.risk_pct
-        unit_risk = it.limit - it.stop + venue.fee(it.fee_rate, it.limit, 1.0)   # worst case: filled at the limit
         why = self.reject(it, budget)
         if why:
             return None, why
-        qty = floor_step(budget / unit_risk, it.step)
+        bk = venue.book(it.instrument)
+        asks = [a for a in bk["asks"] if a[0] <= it.limit + 1e-12]
+        if not asks:
+            return None, "book too thin at the limit price"
+        # size from the price actually offered, then shrink until the filled risk fits the budget
+        qty = floor_step(budget / (asks[0][0] - it.stop + venue.fee(it.fee_rate, asks[0][0], 1.0)), it.step)
         if qty < it.min_qty:   # too small is rejected, never rounded up (same rule as risk.size_v2)
             return None, f"qty {qty} < min {it.min_qty} for a {budget:.2f} risk budget"
-        bk = venue.book(it.instrument)
-        got, avg = fill_buy(bk["asks"], qty, it.limit)
-        got = floor_step(got, it.step)
-        if got < it.min_qty:
-            return None, "book too thin at the limit price"
-        if not (math.isfinite(avg) and it.stop < avg <= it.limit + 1e-9):   # a venue adapter returned a bad level
-            return None, "bad fill price"
-        fee_in = venue.fee(it.fee_rate, avg, got)
+        for _ in range(6):
+            got, avg = fill_buy(asks, qty, it.limit)
+            got = floor_step(got, it.step)
+            if got < it.min_qty:
+                return None, "book too thin at the limit price"
+            if not (math.isfinite(avg) and it.stop < avg <= it.limit + 1e-9):   # a venue adapter returned a bad level
+                return None, "bad fill price"
+            fee_in = venue.fee(it.fee_rate, avg, got)
+            risk = got * (avg - it.stop) + fee_in
+            if risk <= budget + 1e-9:
+                break
+            qty = floor_step(got * budget / risk - it.step, it.step)
+        else:
+            return None, "could not size inside the risk budget"
         cost = got * avg / self.lim.leverage + fee_in
         if cost > self.cash:
             return None, "not enough cash"
         pos = {"id": f"{int(self.now())}-{it.instrument[:8]}", "strategy": it.strategy, "venue": it.venue,
                "instrument": it.instrument, "market_id": it.market_id, "event_id": it.event_id, "label": it.label,
                "qty": got, "entry": avg, "fee_in": fee_in, "stop": it.stop, "fee_rate": it.fee_rate,
-               "risk": got * (avg - it.stop) + fee_in, "opened": int(self.now()), "meta": it.meta}
+               "risk": risk, "opened": int(self.now()), "meta": it.meta}
         self.cash -= got * avg + fee_in
         self.positions.append(pos)
-        self.marks[it.instrument] = bk["bids"][0][0] if bk["bids"] else 0.0   # marked at the bid: the spread is a loss now
+        self.marks[it.instrument] = mark(bk["bids"], got)   # marked at what the bids would pay: the spread is a loss now
         self.entries_today += 1
         self.store.log("px_open", **pos)
         self._save()
@@ -162,6 +182,7 @@ class Account:
         rec = {**pos, "exit": price, "fee_out": fee_out, "pnl": pnl, "r": pnl / pos["risk"], "why": why,
                "closed": int(self.now()), "equity": self.equity()}
         self.store.log("px_close", **rec)
+        self._save()   # at once: a crash later in the pass must not settle this position a second time
         return rec
 
     def tick(self) -> list[dict]:
@@ -170,13 +191,16 @@ class Account:
         done = []
         for pos in list(self.positions):
             venue = self.venues[pos["venue"]]
-            final = venue.settlement(pos)
-            if final is not None:
-                done.append(self._close(pos, final, 0.0, "resolved"))
+            try:
+                final = venue.settlement(pos)
+                if final is not None:
+                    done.append(self._close(pos, final, 0.0, "resolved"))
+                    continue
+                bids = venue.book(pos["instrument"])["bids"]
+            except Exception as e:   # one dead market (404 book, outage) must not block the other positions
+                log.warning("%s tick %s: %s", self.name, pos["id"], type(e).__name__)
                 continue
-            bids = venue.book(pos["instrument"])["bids"]
-            if bids:
-                self.marks[pos["instrument"]] = bids[0][0]
+            self.marks[pos["instrument"]] = mark(bids, pos["qty"])
             if pos["stop"] > 0 and bids and bids[0][0] <= pos["stop"]:   # a gap fills below the stop: R < -1 is real
                 got, avg = fill_sell(bids, pos["qty"])
                 if got >= pos["qty"] - 1e-9:

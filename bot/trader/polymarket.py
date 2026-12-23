@@ -6,6 +6,7 @@ it is never parsed for anything but a strict numeric pattern, and it never influ
 import json
 import re
 import time
+import unicodedata
 from datetime import datetime
 
 import httpx
@@ -32,7 +33,8 @@ def _get(url: str, **params):
 
 def clean(text, n: int = 120) -> str:
     """Market text made safe to log and to post: no control characters, links, mentions or markdown."""
-    s = re.sub(r"https?://\S+", "", str(text or ""))
+    s = re.sub(r"https?://\S+|\S+\.(?:gg|com|io|xyz|net|org)/\S*", "", str(text or ""))
+    s = "".join(c for c in s if unicodedata.category(c)[0] in "LNPZ" or c in "$%+=^")   # no emoji, bidi or control chars
     s = re.sub(r"[\x00-\x1f\x7f`*_~|<>@#\[\]()\\]", " ", s)
     return re.sub(r"\s+", " ", s).strip()[:n]
 

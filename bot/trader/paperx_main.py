@@ -89,6 +89,8 @@ def digest(accts: dict[str, Account], now: float | None = None) -> bool:
              "description": text[:3500], "color": 0x3B82F6}
     try:
         r = httpx.post(url, json={"embeds": [embed], "allowed_mentions": {"parse": []}}, timeout=10)
+        if r.status_code >= 300:
+            log.warning("discord failed: HTTP %s", r.status_code)
         return r.status_code < 300
     except Exception as e:
         log.warning("discord failed: %s", type(e).__name__)

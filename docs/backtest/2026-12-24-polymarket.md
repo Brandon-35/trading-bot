@@ -59,9 +59,9 @@ Con số này quá đẹp nên đã kiểm tra lại. Giá lịch sử là giá 
 
 | Nhóm, dải | Thị trường | Có lệnh khớp thật | Trung bình trên lệnh khớp thật | t | Trung bình theo giá ghi nhận |
 |---|---|---|---|---|---|
-| Thể thao 0,03–0,10 | 300 | 192 | +0,543R | 1,55 | +0,492R |
-| Thể thao 0,10–0,20 | 300 | 183 | +0,290R | 1,50 | +0,150R |
-| Phí 0 (địa chính trị) 0,20–0,30 | 300 | 192 | +0,334R | 2,47 | +0,544R |
+| Thể thao 0,03–0,10 | 300 | 191 | +0,551R | 1,56 | +0,492R |
+| Thể thao 0,10–0,20 | 300 | 182 | +0,271R | 1,40 | +0,150R |
+| Phí 0 (địa chính trị) 0,20–0,30 | 300 | 184 | +0,346R | 2,50 | +0,544R |
 | Crypto 0,20–0,30 | 300 | 137 | +0,067R | 0,44 | +0,497R |
 
 Nhận xét: khoảng một phần ba số lệnh mô phỏng không có lệnh khớp thật ở dải giá đó, tức giá ghi nhận có phần ảo. Nhóm crypto mất gần hết lợi thế khi tính bằng lệnh khớp thật nên bị loại. Thể thao và nhóm phí 0 vẫn dương nhưng t chỉ 1,5–2,5. Dải đang chạy paper: thể thao 0,03–0,20 và phí 0 ở 0,20–0,30 (`CHEAP_RULES`).
@@ -70,9 +70,13 @@ Bị loại ngay từ bảng trên: mua cửa trên (0,60–0,97) lỗ đều �
 
 ## Giới hạn của backtest
 
+- Nghiên cứu bên ngoài không thống nhất với kết quả `cheap`: một nghiên cứu trên 588 triệu giao dịch thấy người mua dưới 10 cent lỗ 19,3 cent mỗi USD khi gộp mọi lệnh, nhưng lãi 4,1 cent khi gộp theo sự kiện, và không thấy thiên lệch này ở thể thao (tài liệu nghiên cứu, mục 5e). Vì vậy kết quả dương ở đây phải coi là giả thuyết cần paper kiểm chứng.
+- Phần lớn thị trường thể thao có sổ lệnh gần như trống (trung vị chênh lệch mua bán 26 cent trên toàn bộ 60.428 thị trường). Paper chỉ vào lệnh ở thị trường có khối lượng từ 10.000 USD và chỉ khi giá chào bán thật nằm trong dải.
+
 - Mẫu ngắn (45 và 80 ngày) vì Polymarket không lưu nến nhỏ lâu hơn. Không có giai đoạn thị trường khác để so.
 - Chiến lược `cheap`: dải giá được chọn sau khi nhìn dữ liệu. Phần test và phần lệnh khớp thật giảm rủi ro này nhưng không xoá được.
 - Không mô phỏng giới hạn số lệnh mở cùng lúc; R tính trên từng lệnh độc lập.
+- Ngưỡng khối lượng 10.000 USD trong backtest tính trên khối lượng cuối cùng của thị trường; paper tính tại lúc vào lệnh, nên backtest có lẫn thị trường mà paper sẽ gặp quá sớm.
 - Thị trường bị huỷ hoặc chia 50/50 không nằm trong mẫu.
 - Chưa kiểm tra: độ sâu sổ lệnh trong quá khứ (API không có), phí rút/nạp, và rủi ro tranh chấp kết quả.
 
@@ -90,7 +94,7 @@ Mặc định (D18): không mở lại tiền thật nếu chưa có ít nhất 
 | v2 chỉ tín hiệu (Binance futures) | server production, `paper-signal` | 720 ngày: +0,127R/lệnh | 5 lệnh đóng, trung bình +1,25R (4 thắng), từ 27/11 | như trên; đây là ứng viên thay nhánh hội đồng nếu nhánh hội đồng không vào đủ lệnh | sau 30 lệnh trung bình dưới 0 |
 | v2 chỉ tín hiệu, giá Hyperliquid | server production, `paper-hyperliquid` | dùng chung tín hiệu | 0 lệnh, chạy từ 21/12 | chỉ để so sàn, không tự nó quyết định tiền thật | không khác biệt so với Binance sau 30 lệnh |
 | Polymarket `fair` | dev-brandon, `paperx` | 69 lệnh/45 ngày, +0,316R, t 1,04 | 0 lệnh đóng, bắt đầu 24/12 | từ 30 lệnh paper, trung bình từ +0,10R, sụt giảm dưới 15%; và owner tự giải quyết được quyền truy cập hợp lệ (xem tài liệu nghiên cứu, mục pháp lý) | sau 30 lệnh trung bình dưới 0; hoặc sụt giảm từ 15% |
-| Polymarket `cheap` | dev-brandon, `paperx` | thể thao 0,03–0,20: +0,29 đến +0,54R trên lệnh khớp thật, t 1,5 | 0 lệnh đóng, 3 lệnh mở, bắt đầu 24/12 | như `fair` | như `fair` |
+| Polymarket `cheap` | dev-brandon, `paperx` | thể thao 0,03–0,20: +0,27 đến +0,55R trên lệnh khớp thật, t 1,4–1,6 | 0 lệnh đóng, 3 lệnh mở, bắt đầu 24/12 | như `fair` | như `fair` |
 | Mua cửa trên Polymarket (0,60–0,97) | không chạy | 9.377 lệnh, −0,07 đến −0,12R, t −6 đến −10 | không chạy | không có | đã loại |
 | Funding/basis, chênh giá giữa sàn, tạo lập thị trường, AI đọc tin | không chạy | xem tài liệu nghiên cứu | không chạy | xem tài liệu nghiên cứu | xem tài liệu nghiên cứu |
 

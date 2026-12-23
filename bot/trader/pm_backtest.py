@@ -11,6 +11,8 @@ Honesty rules:
 - fair: the model sees the spot candle that closed at or before the decision time, the market price is the bucket
   at that time (same age or newer), so timing errors count against the strategy.
 - cheap: the band is picked on the first 60 % of markets by end date (train) and judged on the rest (test).
+- cheap: the volume floor uses a market's final volume, the live scan its volume at entry time, so the backtest
+  includes markets the live scan would have met too early to pass the floor.
 - History retention limits the sample: 5-minute bars exist for about 45 days, 30-minute bars for about 100 days.
 - 1R = premium + fee (the whole stake); a win pays (1 - cost) / cost R. Outcomes are held to resolution.
 """
@@ -172,7 +174,7 @@ def cheap_fills(ms: list[dict], band: tuple, pages: int = 3) -> dict:
         hit = [t for t in tr if t["side"] == "BUY" and lo <= t["ts"] <= hi and band[0] <= t["price"] <= band[1]
                and t["token"] in m["tokens"]]
         covered = bool(tr) and (len(tr) < pages * 1000 or tr[-1]["ts"] <= lo)   # fetched back to the window start
-        if not hit:
+        if not hit or not covered:   # an uncovered market would be judged on a later fill than the first one
             return {"covered": covered, "r": None}
         t = min(hit, key=lambda x: x["ts"])
         return {"covered": covered, "r": r_multiple(t["price"], m["fee_rate"], m["prices"][m["tokens"].index(t["token"])], 0.0)}

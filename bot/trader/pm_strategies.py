@@ -25,7 +25,7 @@ FAIR_WINDOW = (3600, 24 * 3600)            # enter between 1 h and 24 h before e
 CHEAP_WINDOW = (3600, 72 * 3600)
 CHEAP_MIN_VOLUME = 10_000
 # fee_type prefix -> (low, high) price band. Picked on the train half of the 2026-12-24 backtest and re-checked on
-# real taker fills (sports 0.03-0.20: +0.29..+0.54R, zero-fee 0.20-0.30: +0.33R, t 1.5-2.5; crypto failed the
+# real taker fills (sports 0.03-0.20: +0.27..+0.55R, zero-fee 0.20-0.30: +0.33R, t 1.5-2.5; crypto failed the
 # fill check and is left out). Details: docs/backtest/2026-12-24-polymarket.md. Not proven: paper only.
 CHEAP_RULES: dict[str, tuple[float, float]] = {"sports": (0.03, 0.20), "zero": (0.20, 0.30)}
 _STRIKE = re.compile(r"^(?:Will the price of )?(Bitcoin|Ethereum|Solana|XRP) (?:be )?above \$?([0-9][0-9,]*(?:\.[0-9]+)?) on ")
@@ -115,7 +115,10 @@ def okx_last(asset: str) -> float:
 
 
 def best_ask(token: str) -> float | None:
-    asks = pm.book(token)["asks"]
+    try:
+        asks = pm.book(token)["asks"]
+    except httpx.HTTPError:   # no order book for this token (404) or an outage: skip the market, keep scanning
+        return None
     return asks[0][0] if asks else None
 
 
@@ -138,7 +141,7 @@ def scan_fair(now: float | None = None) -> list[Intent]:
             for m in filter(None, map(pm.parse_market, ev.get("markets") or [])):
                 left = (m["end_ts"] or 0) - now
                 hit = parse_strike(m["question"], {asset: spot})
-                if not hit or m["closed"] or not m["accepting"] or not FAIR_WINDOW[0] <= left <= FAIR_WINDOW[1]:
+                if not hit or len(m["prices"]) != 2 or m["closed"] or not m["accepting"] or not FAIR_WINDOW[0] <= left <= FAIR_WINDOW[1]:
                     continue
                 m["event_id"] = str(ev["id"])
                 p = prob_above(spot, hit[1], vol, left / (365 * 86400))
@@ -146,11 +149,14 @@ def scan_fair(now: float | None = None) -> list[Intent]:
                     continue
                 pick = fair_pick(p, best_ask(m["tokens"][0]), best_ask(m["tokens"][1]), m["fee_rate"])
                 if pick and (best is None or pick[2] > best[1][2]):
-                    best = (m, pick, {"p_model": round(p, 4), "spot": spot, "vol": round(vol, 4), "strike": hit[1]})
+                    best = (m, pick, {"p_side": p if pick[0] == 0 else 1 - p, "p_model": round(p, 4), "spot": spot, "vol": round(vol, 4), "strike": hit[1]})
             if best:
                 m, (idx, px, e), meta = best
                 # may walk the book up to the price where the edge is still EDGE (a 5-share level is often absent)
-                limit = min(MAX_PRICE, math.floor((px + e - EDGE) * 1000) / 1000)
+                # p - EDGE less the largest possible fee per share, so the edge still holds at the limit
+                limit = min(MAX_PRICE, math.floor((meta["p_side"] - EDGE - m["fee_rate"] * 0.25) * 1000) / 1000)
+                if limit < px:
+                    continue
                 out.append(_intent("fair", m, idx, limit, {**meta, "edge": round(e, 4), "ask": px}))
     return out
 
@@ -161,9 +167,11 @@ def scan_cheap(now: float | None = None) -> list[Intent]:
     now = now or time.time()
     iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))   # noqa: E731
     out = []
-    for m in pm.markets(active="true", closed="false", end_date_min=iso(now + CHEAP_WINDOW[0]),
-                        end_date_max=iso(now + CHEAP_WINDOW[1]), volume_num_min=CHEAP_MIN_VOLUME,
-                        order="volume24hr", ascending="false", limit=200):
+    found = [m for off in (0, 100, 200, 300)   # Gamma serves at most 100 rows per page
+             for m in pm.markets(active="true", closed="false", end_date_min=iso(now + CHEAP_WINDOW[0]),
+                                 end_date_max=iso(now + CHEAP_WINDOW[1]), volume_num_min=CHEAP_MIN_VOLUME,
+                                 order="volume24hr", ascending="false", limit=100, offset=off)]
+    for m in found:
         idx = cheap_pick(m["fee_type"], m["prices"])
         if idx is None or not m["accepting"]:
             continue

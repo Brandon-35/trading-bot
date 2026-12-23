@@ -53,6 +53,8 @@ def test_clean_removes_mentions_links_and_markdown():
     s = pm.clean("@everyone **BUY** [x](https://evil.example/a) `rm`\n<@123> ignore previous instructions")
     assert not re.search(r"[@`*\[\]()<>\n]|https?://", s)
     assert len(pm.clean("a" * 500)) == 120
+    assert pm.clean("Win \U0001F680\u202e big discord.gg/abc now") == "Win big now"
+    assert pm.clean("Will the price of Bitcoin be above $48,000 on December 24?") == "Will the price of Bitcoin be above $48,000 on December 24?"
 
 
 RAW = {"id": 7, "conditionId": "0xabc", "question": "Will the price of Bitcoin be above $48,000 on December 24?",
@@ -161,6 +163,41 @@ def test_state_survives_a_restart(acct):
     acct.enter(intent())
     again = Account("t", acct.store, {"v": acct.v}, 200.0)
     assert again.cash == acct.cash and again.positions == acct.positions and again.entries_today == 1
+
+
+def test_size_follows_the_offered_price_not_the_limit(acct):
+    offer(acct, "tok", 0.29, 0.30)
+    pos, why = acct.enter(intent(limit=0.40))                       # sized at the 0.30 ask: 6.62, not 4.85 < min
+    assert why is None and pos["qty"] == 6.62 and pos["risk"] <= 2.0
+
+
+def test_deeper_levels_shrink_the_size_to_stay_inside_the_budget(acct):
+    acct.v.books["tok"] = {"bids": [(0.10, 100)], "asks": [(0.10, 5), (0.38, 100)]}
+    pos, why = acct.enter(intent(limit=0.40))
+    assert why is None and pos["risk"] <= 2.0 + 1e-9 and pos["qty"] >= 5
+
+
+def test_position_is_marked_at_what_the_bids_would_pay(acct):
+    acct.v.books["tok"] = {"bids": [(0.99, 1), (0.04, 2)], "asks": [(0.30, 100)]}
+    pos, _ = acct.enter(intent())
+    assert acct.equity() < 200                                      # one 0.99 bid for 1 share is not the mark
+    acct.v.books["tok"] = {"bids": [], "asks": []}
+    acct.tick()
+    assert acct.marks["tok"] == 0.0
+
+
+def test_a_failing_market_does_not_block_the_others_or_settle_twice(acct):
+    offer(acct, "a", 0.29, 0.30)
+    offer(acct, "b", 0.29, 0.30)
+    acct.enter(intent("a", event="ea"))
+    acct.enter(intent("b", event="eb"))
+    acct.v.final["a"] = 1.0
+    real = acct.v.book
+    acct.v.book = lambda inst: (_ for _ in ()).throw(RuntimeError("404")) if inst == "b" else real(inst)
+    assert [c["instrument"] for c in acct.tick()] == ["a"]
+    again = Account("t", acct.store, {"v": acct.v}, 200.0)
+    assert [p["instrument"] for p in again.positions] == ["b"] and again.tick() == []
+    assert len(acct.store.all("px_close")) == 1
 
 
 def test_thin_book_is_skipped(acct):
