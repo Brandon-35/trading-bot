@@ -119,11 +119,18 @@ def history(token: str, start: int | None = None, end: int | None = None, bucket
     return sorted(set(out))
 
 
-def trades(condition: str, limit: int = 200) -> list[dict]:
-    """Latest fills of one market (taker side): [{ts, price, size, side, token}]."""
-    rows = _get(DATA + "/trades", condition=condition, limit=limit).get("data") or []
-    return [{"ts": int(r["timestamp"]), "price": float(r["price"]), "size": float(r["size"]), "side": r.get("side"),
-             "token": str(r.get("token_id"))} for r in rows]
+def trades(condition: str, limit: int = 1000, pages: int = 1, taker_only: bool = True) -> list[dict]:
+    """Fills of one market, newest first: [{ts, price, size, side, token}]. taker_only=False adds the maker rows."""
+    out, cursor = [], None
+    for _ in range(pages):
+        page = _get(DATA + "/trades", condition=condition, limit=limit, cursor=cursor,
+                    taker_only=None if taker_only else "false")
+        out += [{"ts": int(r["timestamp"]), "price": float(r["price"]), "size": float(r["size"]),
+                 "side": r.get("side"), "token": str(r.get("token_id"))} for r in page.get("data") or []]
+        cursor = (page.get("pagination") or {}).get("next_cursor")
+        if not cursor or not (page.get("pagination") or {}).get("has_more"):
+            break
+    return out
 
 
 def settlement(m: dict, token: str) -> float | None:

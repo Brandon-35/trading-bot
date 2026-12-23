@@ -24,9 +24,10 @@ FAIR_SERIES = {"45": "BTC", "42": "ETH", "10022": "SOL", "10024": "XRP"}   # Gam
 FAIR_WINDOW = (3600, 24 * 3600)            # enter between 1 h and 24 h before expiry
 CHEAP_WINDOW = (3600, 72 * 3600)
 CHEAP_MIN_VOLUME = 10_000
-# fee_type prefix -> (low, high) price band; set from the train half of the 2026-12-24 backtest, see
-# docs/backtest/2026-12-24-polymarket.md. Empty band list = the strategy trades nothing.
-CHEAP_RULES: dict[str, tuple[float, float]] = {}
+# fee_type prefix -> (low, high) price band. Picked on the train half of the 2026-12-24 backtest and re-checked on
+# real taker fills (sports 0.03-0.20: +0.29..+0.54R, zero-fee 0.20-0.30: +0.33R, t 1.5-2.5; crypto failed the
+# fill check and is left out). Details: docs/backtest/2026-12-24-polymarket.md. Not proven: paper only.
+CHEAP_RULES: dict[str, tuple[float, float]] = {"sports": (0.03, 0.20), "zero": (0.20, 0.30)}
 _STRIKE = re.compile(r"^(?:Will the price of )?(Bitcoin|Ethereum|Solana|XRP) (?:be )?above \$?([0-9][0-9,]*(?:\.[0-9]+)?) on ")
 _ASSET = {"Bitcoin": "BTC", "Ethereum": "ETH", "Solana": "SOL", "XRP": "XRP"}
 OKX = "https://www.okx.com/api/v5/market/"
@@ -148,7 +149,9 @@ def scan_fair(now: float | None = None) -> list[Intent]:
                     best = (m, pick, {"p_model": round(p, 4), "spot": spot, "vol": round(vol, 4), "strike": hit[1]})
             if best:
                 m, (idx, px, e), meta = best
-                out.append(_intent("fair", m, idx, px, {**meta, "edge": round(e, 4)}))
+                # may walk the book up to the price where the edge is still EDGE (a 5-share level is often absent)
+                limit = min(MAX_PRICE, math.floor((px + e - EDGE) * 1000) / 1000)
+                out.append(_intent("fair", m, idx, limit, {**meta, "edge": round(e, 4), "ask": px}))
     return out
 
 
@@ -166,5 +169,6 @@ def scan_cheap(now: float | None = None) -> list[Intent]:
             continue
         ask = best_ask(m["tokens"][idx])
         if ask is not None and cheap_pick(m["fee_type"], [ask]) is not None:
-            out.append(_intent("cheap", m, idx, ask, {"fee_type": m["fee_type"]}))
+            limit = min(MAX_PRICE, cheap_band(m["fee_type"])[1])
+            out.append(_intent("cheap", m, idx, limit, {"fee_type": m["fee_type"], "ask": ask}))
     return out

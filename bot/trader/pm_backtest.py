@@ -2,6 +2,7 @@
 
   python -m trader.pm_backtest fair  [--days 45]
   python -m trader.pm_backtest cheap [--days 80] [--every 3]
+  python -m trader.pm_backtest fills [--sample 300]     cheap bands re-checked on real taker fills
 
 Honesty rules:
 - Markets come from a fixed rule (series id / end-date range / volume floor / id modulo), never from a current list.
@@ -159,6 +160,29 @@ def cheap_trades(ms: list[dict], band: tuple, slip: float = SLIP) -> list[dict]:
     return sorted(out, key=lambda x: x["t"])
 
 
+def cheap_fills(ms: list[dict], band: tuple, pages: int = 3) -> dict:
+    """Execution check of one band on real fills: the earliest taker BUY inside the window at a price in the band
+    proves that price could be paid. Compared with the mid-price result on the same markets."""
+    def one(m):
+        try:
+            tr = pm.trades(m["condition"], pages=pages)
+        except Exception:
+            return None
+        lo, hi = m["end_ts"] - st.CHEAP_WINDOW[1], m["end_ts"] - st.CHEAP_WINDOW[0]
+        hit = [t for t in tr if t["side"] == "BUY" and lo <= t["ts"] <= hi and band[0] <= t["price"] <= band[1]
+               and t["token"] in m["tokens"]]
+        covered = bool(tr) and (len(tr) < pages * 1000 or tr[-1]["ts"] <= lo)   # fetched back to the window start
+        if not hit:
+            return {"covered": covered, "r": None}
+        t = min(hit, key=lambda x: x["ts"])
+        return {"covered": covered, "r": r_multiple(t["price"], m["fee_rate"], m["prices"][m["tokens"].index(t["token"])], 0.0)}
+    with ThreadPoolExecutor(6) as pool:
+        got = [g for g in pool.map(one, ms) if g]
+    return {"markets": len(got), "covered": sum(g["covered"] for g in got),
+            "fills": summary([g["r"] for g in got if g["r"] is not None]),
+            "mid": summary([x["r"] for x in cheap_trades(ms, band)])}
+
+
 def group(fee_type: str) -> str:
     return fee_type.split("_fees")[0].split("_prices")[0]
 
@@ -182,9 +206,10 @@ def fmt(s: dict) -> str:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("strategy", choices=["fair", "cheap"])
+    ap.add_argument("strategy", choices=["fair", "cheap", "fills"])
     ap.add_argument("--days", type=int)
     ap.add_argument("--every", type=int, default=3)
+    ap.add_argument("--sample", type=int, default=300)
     a = ap.parse_args()
     now = int(time.time()) // 86400 * 86400
     if a.strategy == "fair":
@@ -197,6 +222,15 @@ def main():
                 half = len(tr) // 2
                 print(f"edge>={edge:.2f} slip={slip:.2f} all {fmt(summary([x['r'] for x in tr]))} | first half "
                       f"{fmt(summary([x['r'] for x in tr[:half]]))} | second half {fmt(summary([x['r'] for x in tr[half:]]))}")
+    elif a.strategy == "fills":
+        days = a.days or 80
+        ms = cached(f"cheap_{days}_{a.every}_{now}", lambda: fetch_cheap(days, a.every, now))
+        for g, band in (("sports", (0.03, 0.10)), ("sports", (0.10, 0.20)), ("zero", (0.20, 0.30)), ("crypto", (0.20, 0.30))):
+            sub = sorted((m for m in ms if group(m["fee_type"]) == g and cheap_trades([m], band)), key=lambda m: m["id"])
+            sub = sub[::max(1, len(sub) // a.sample)][:a.sample]
+            res = cheap_fills(sub, band)
+            print(f"{g} {band[0]:.2f}-{band[1]:.2f}: {res['markets']} markets ({res['covered']} with trades back to the "
+                  f"window start) | real fills {fmt(res['fills'])} | mid price, same markets {fmt(res['mid'])}")
     else:
         days = a.days or 80
         ms = cached(f"cheap_{days}_{a.every}_{now}", lambda: fetch_cheap(days, a.every, now))
