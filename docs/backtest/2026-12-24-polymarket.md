@@ -6,7 +6,7 @@ Nghiên cứu nền (phí, thanh khoản, pháp lý, các hướng khác): `docs
 ## Tóm tắt
 
 - Chưa có chiến lược nào đủ bằng chứng để dùng tiền thật. Hai chiến lược Polymarket cho kết quả backtest dương nhưng mẫu nhỏ, nên chỉ đủ điều kiện chạy paper.
-- Mua "cửa trên" (giá 0,60–0,97) để ăn chắc: bị loại. Trên 9.377 lệnh mô phỏng, trung bình lỗ −0,07 đến −0,12R mỗi lệnh sau phí.
+- Mua "cửa trên" (giá 0,60–0,97) để ăn chắc: bị loại. Trên 7.284 lệnh mô phỏng, trung bình lỗ −0,07 đến −0,12R mỗi lệnh sau phí.
 - Với 200 USD và trần rủi ro 1% (2 USD/lệnh), lệnh tối thiểu 5 cổ phần nên chỉ mua được phía có giá từ 0,40 trở xuống. Vì vậy cả hai chiến lược chỉ mua phía giá rẻ.
 - Paper đang chạy trên dev-brandon từ 2026-12-24, mỗi chiến lược 200 USD ảo, tổng kết lên Discord mỗi sáng.
 
@@ -43,30 +43,38 @@ Cách làm: trong 72 giờ trước ngày kết thúc, nếu giá một phía n�
 Dữ liệu: 12.016 thị trường đã có kết quả trong 80 ngày, lấy mẫu theo quy tắc cố định (id chia hết cho 3, không chọn tay), nến 30 phút. 60% đầu theo thời gian dùng để chọn dải (train), 40% sau để kiểm tra (test).
 Lệnh: `uv run python -m trader.pm_backtest cheap --days 80 --every 3`
 
-Tất cả nhóm, trượt giá 0,01:
+Mỗi sự kiện chỉ tính một lệnh (một trận đấu có nhiều thị trường con liên quan nhau; paper cũng chỉ giữ một lệnh mỗi sự kiện). Tất cả nhóm, trượt giá 0,01:
 
 | Dải giá | Train: lệnh | Train: trung bình | Train: t | Test: lệnh | Test: trung bình | Test: t |
 |---|---|---|---|---|---|---|
-| 0,03–0,10 | 1.189 | +0,361R | 3,18 | 1.159 | +0,289R | 2,48 |
-| 0,10–0,20 | 1.535 | +0,324R | 5,07 | 1.280 | +0,170R | 2,53 |
-| 0,20–0,30 | 2.235 | +0,205R | 5,56 | 1.631 | +0,146R | 3,40 |
-| 0,30–0,40 | 2.260 | +0,079R | 2,79 | 1.567 | +0,063R | 1,86 |
-| 0,40–0,60 | 5.211 | −0,053R | −3,92 | 2.307 | −0,050R | −2,42 |
-| 0,60–0,80 | 3.230 | −0,116R | −9,62 | 2.416 | −0,091R | −6,57 |
-| 0,80–0,97 | 1.970 | −0,089R | −8,73 | 1.761 | −0,066R | −6,50 |
+| 0,03–0,10 | 950 | +0,378R | 2,96 | 955 | +0,337R | 2,61 |
+| 0,10–0,20 | 1.285 | +0,319R | 4,58 | 1.079 | +0,192R | 2,60 |
+| 0,20–0,30 | 1.905 | +0,249R | 6,18 | 1.374 | +0,129R | 2,76 |
+| 0,30–0,40 | 1.857 | +0,095R | 3,03 | 1.227 | +0,046R | 1,22 |
+| 0,40–0,60 | 4.559 | −0,044R | −3,02 | 1.816 | −0,041R | −1,79 |
+| 0,60–0,80 | 2.518 | −0,124R | −9,06 | 1.822 | −0,081R | −5,19 |
+| 0,80–0,97 | 1.531 | −0,087R | −7,46 | 1.413 | −0,071R | −6,28 |
 
-Con số này quá đẹp nên đã kiểm tra lại. Giá lịch sử là giá ghi nhận của thị trường, không phải giá chắc chắn mua được. Lệnh `uv run python -m trader.pm_backtest fills --sample 300` lấy lệnh MUA khớp thật đầu tiên trong cùng khung thời gian và cùng dải giá:
+Riêng hai nhóm đang chạy paper, trượt giá 0,01 (trong ngoặc: trượt giá 0,02):
+
+| Nhóm, dải | Train: lệnh | Train: trung bình | Test: lệnh | Test: trung bình | Test: t |
+|---|---|---|---|---|---|
+| Thể thao 0,03–0,10 | 530 | +0,305R (+0,153R) | 393 | +0,878R (+0,655R) | 3,79 |
+| Thể thao 0,10–0,20 | 787 | +0,219R (+0,148R) | 626 | +0,220R (+0,148R) | 2,26 |
+| Phí 0 (địa chính trị) 0,20–0,30 | 82 | +0,753R | 139 | +0,304R | 1,99 |
+
+Con số này quá đẹp nên đã kiểm tra lại. Giá lịch sử là giá ghi nhận của thị trường, không phải giá chắc chắn mua được. Lệnh `uv run python -m trader.pm_backtest fills --sample 300` lấy lệnh MUA khớp thật đầu tiên trong cùng khung thời gian và cùng dải giá, mỗi sự kiện một thị trường:
 
 | Nhóm, dải | Thị trường | Có lệnh khớp thật | Trung bình trên lệnh khớp thật | t | Trung bình theo giá ghi nhận |
 |---|---|---|---|---|---|
-| Thể thao 0,03–0,10 | 300 | 191 | +0,551R | 1,56 | +0,492R |
-| Thể thao 0,10–0,20 | 300 | 182 | +0,271R | 1,40 | +0,150R |
-| Phí 0 (địa chính trị) 0,20–0,30 | 300 | 184 | +0,346R | 2,50 | +0,544R |
-| Crypto 0,20–0,30 | 300 | 137 | +0,067R | 0,44 | +0,497R |
+| Thể thao 0,03–0,10 | 300 | 186 | +1,810R | 3,73 | +1,133R |
+| Thể thao 0,10–0,20 | 300 | 181 | +0,422R | 2,15 | +0,346R |
+| Phí 0 (địa chính trị) 0,20–0,30 | 221 | 153 | +0,325R | 2,17 | +0,521R |
+| Crypto 0,20–0,30 | 300 | 121 | +0,061R | 0,37 | +0,546R |
 
-Nhận xét: khoảng một phần ba số lệnh mô phỏng không có lệnh khớp thật ở dải giá đó, tức giá ghi nhận có phần ảo. Nhóm crypto mất gần hết lợi thế khi tính bằng lệnh khớp thật nên bị loại. Thể thao và nhóm phí 0 vẫn dương nhưng t chỉ 1,5–2,5. Dải đang chạy paper: thể thao 0,03–0,20 và phí 0 ở 0,20–0,30 (`CHEAP_RULES`).
+Nhận xét: khoảng một phần ba số lệnh mô phỏng không có lệnh khớp thật ở dải giá đó, tức giá ghi nhận có phần ảo. Nhóm crypto mất gần hết lợi thế khi tính bằng lệnh khớp thật nên bị loại. Thể thao và nhóm phí 0 vẫn dương với t từ 2,2 đến 3,7. Con số +1,81R của thể thao 0,03–0,10 dựa trên 186 lệnh với tỉ lệ thắng 18%, tức vài chục lệnh thắng lớn quyết định kết quả; không nên tin con số này cho đến khi paper lặp lại được. Dải đang chạy paper: thể thao 0,03–0,20 và phí 0 ở 0,20–0,30 (`CHEAP_RULES`).
 
-Bị loại ngay từ bảng trên: mua cửa trên (0,60–0,97) lỗ đều ở mọi nhóm, t từ −6 đến −10. Ngoài ra với 200 USD thì 5 cổ phần giá 0,95 là 4,75 USD, vượt trần 2 USD/lệnh.
+Bị loại ngay từ bảng trên: mua cửa trên (0,60–0,97) lỗ đều ở mọi nhóm, t từ −5 đến −9. Ngoài ra với 200 USD thì 5 cổ phần giá 0,95 là 4,75 USD, vượt trần 2 USD/lệnh.
 
 ## Giới hạn của backtest
 
@@ -88,16 +96,25 @@ Rủi ro 1% vốn mỗi lệnh, tổng rủi ro mở tối đa 6%, dừng trong 
 
 Mặc định (D18): không mở lại tiền thật nếu chưa có ít nhất 30 lệnh paper đã đóng với trung bình từ +0,10R mỗi lệnh.
 
+Riêng Polymarket: câu trả lời cho tiền thật là KHÔNG, dù paper ra số nào, chừng nào vị trí pháp lý chưa đổi. Tài liệu nghiên cứu kết luận nên coi Polymarket từ Việt Nam là bị cấm (độ tin cậy trung bình đến cao; chưa tìm được văn bản nhà nước nêu đích danh). Paper Polymarket chỉ để biết chiến lược có lợi thế hay không.
+
 | Chiến lược | Nơi chạy | Backtest | Paper đến 2026-12-24 | Điều kiện để dùng tiền thật | Điều kiện loại bỏ |
 |---|---|---|---|---|---|
-| v2 hội đồng AI (Binance futures, bot thật hiện tại) | server production, `paper-committee` | 720 ngày: +0,098R/lệnh, dưới ngưỡng 0,10 | 1 lệnh đóng, −1,02R, từ 27/11 | từ 30 lệnh paper, trung bình từ +0,10R; key Binance bật lại Futures (N1) | sau 30 lệnh trung bình dưới 0; hoặc đến 15/02/2027 vẫn chưa đủ 30 lệnh |
-| v2 chỉ tín hiệu (Binance futures) | server production, `paper-signal` | 720 ngày: +0,127R/lệnh | 5 lệnh đóng, trung bình +1,25R (4 thắng), từ 27/11 | như trên; đây là ứng viên thay nhánh hội đồng nếu nhánh hội đồng không vào đủ lệnh | sau 30 lệnh trung bình dưới 0 |
+| v2 hội đồng AI (Binance futures, bot thật hiện tại) | server production, `paper-committee` | 720 ngày: +0,098R/lệnh, dưới ngưỡng 0,10 | 1 lệnh đóng, −1,02R, từ 27/11 | từ 30 lệnh paper, trung bình từ +0,10R; key Binance bật lại Futures (N1) | sau 30 lệnh trung bình dưới 0; đề xuất thêm: đến 15/02/2027 vẫn chưa đủ 30 lệnh |
+| v2 chỉ tín hiệu (Binance futures) | server production, `paper-signal` | 720 ngày: +0,127R/lệnh | 5 lệnh đóng, trung bình +1,25R (4 thắng), từ 27/11 | như trên; ứng viên thay nhánh hội đồng nếu nhánh hội đồng không vào đủ lệnh | sau 30 lệnh trung bình dưới 0 |
 | v2 chỉ tín hiệu, giá Hyperliquid | server production, `paper-hyperliquid` | dùng chung tín hiệu | 0 lệnh, chạy từ 21/12 | chỉ để so sàn, không tự nó quyết định tiền thật | không khác biệt so với Binance sau 30 lệnh |
-| Polymarket `fair` | dev-brandon, `paperx` | 69 lệnh/45 ngày, +0,316R, t 1,04 | 0 lệnh đóng, bắt đầu 24/12 | từ 30 lệnh paper, trung bình từ +0,10R, sụt giảm dưới 15%; và owner tự giải quyết được quyền truy cập hợp lệ (xem tài liệu nghiên cứu, mục pháp lý) | sau 30 lệnh trung bình dưới 0; hoặc sụt giảm từ 15% |
-| Polymarket `cheap` | dev-brandon, `paperx` | thể thao 0,03–0,20: +0,27 đến +0,55R trên lệnh khớp thật, t 1,4–1,6 | 0 lệnh đóng, 3 lệnh mở, bắt đầu 24/12 | như `fair` | như `fair` |
-| Mua cửa trên Polymarket (0,60–0,97) | không chạy | 9.377 lệnh, −0,07 đến −0,12R, t −6 đến −10 | không chạy | không có | đã loại |
-| Funding/basis, chênh giá giữa sàn, tạo lập thị trường, AI đọc tin | không chạy | xem tài liệu nghiên cứu | không chạy | xem tài liệu nghiên cứu | xem tài liệu nghiên cứu |
+| Polymarket `fair` | dev-brandon, `paperx` | 69 lệnh/45 ngày, +0,316R, t 1,04 | 0 lệnh đóng, 0 lệnh mở, bắt đầu 24/12 | không dùng tiền thật khi pháp lý chưa đổi. Về mặt chiến lược: từ 30 lệnh, trung bình từ +0,10R, sụt giảm dưới 15% | sau 30 lệnh trung bình dưới 0; hoặc sụt giảm từ 15% |
+| Polymarket `cheap` | dev-brandon, `paperx` | lệnh khớp thật, mỗi sự kiện một lệnh: thể thao +0,42 đến +1,81R (t 2,2–3,7), phí 0: +0,33R (t 2,2) | 0 lệnh đóng, 6 lệnh mở, bắt đầu 24/12 | như `fair` | như `fair` |
+| Mua cửa trên Polymarket (0,60–0,97) | không chạy | 7.284 lệnh, −0,07 đến −0,12R, t −5 đến −9 | không chạy | không có | đã loại |
+| Funding / cash-and-carry (mua spot, bán perp) | chưa làm | funding 365 ngày: lãi ròng 0,40–0,70 USD mỗi tháng trên 200 USD (2,4–4,2%/năm) | chưa có | đúng dấu nhưng quá nhỏ; chỉ đáng xét khi vốn từ vài nghìn USD | lãi ròng sau phí dưới lãi gửi tiết kiệm |
+| Chênh giá giữa hai sàn | không chạy | chênh lớn nhất đo được 2,51 bp so với 20 bp phí hai chiều | không chạy | không có | đã loại |
+| Tạo lập thị trường trên Polymarket | không chạy | thưởng trung vị 3 USD/ngày cho cả thị trường; hoàn phí cần 200.000 USD khối lượng | không chạy | không có | đã loại |
+| AI đọc tin rồi cược | chưa làm | nghiên cứu công bố: 5 trong 7 mô hình lỗ; tiền thật trên Kalshi −16% đến −31% | chưa có | chưa có cơ sở; chỉ nên đo dự báo trên giấy | AI không dự báo tốt hơn giá thị trường trên vài trăm thị trường |
 
-Dự báo thẳng: với tốc độ hiện tại (hội đồng AI 1 lệnh trong 27 ngày), nhánh bot thật gần như chắc chắn không đủ 30 lệnh trước 15/01/2027. Theo D18 thì ngày đó không mở lại tiền thật. Hai nhánh Polymarket có thể đạt 30 lệnh (`cheap` vào 3 lệnh ngay lượt đầu), nhưng dùng tiền thật trên Polymarket còn vướng quyền truy cập và pháp lý, không chỉ là con số.
+NEEDS: chưa xây paper cho cash-and-carry và chưa xây phép đo dự báo của AI so với giá thị trường (tài liệu nghiên cứu xếp cả hai vào loại "chỉ thử trên giấy"). Lý do: lãi kỳ vọng 0,40–0,70 USD/tháng và 5/7 mô hình lỗ nên xếp sau hai chiến lược đã làm.
+
+Dự báo thẳng: với tốc độ hiện tại (hội đồng AI 1 lệnh trong 27 ngày), nhánh bot thật gần như chắc chắn không đủ 30 lệnh trước 15/01/2027. Theo D18 thì ngày đó không mở lại tiền thật. Hai nhánh Polymarket có thể đạt 30 lệnh (`cheap` vào 6 lệnh ngay ngày đầu), nhưng điều đó không mở đường cho tiền thật trên Polymarket.
+
+Lưu ý khi đọc bản tin: vốn ảo của `cheap` giảm còn 193,58 USD ngay sau khi vào 6 lệnh dù chưa lệnh nào thua. Lý do là vị thế được định giá theo giá có thể bán ngay, mà phía giá rẻ có rất ít người chờ mua. Con số "sụt giảm" trong bản tin vì thế phản ánh cả chênh lệch mua bán, không chỉ lệnh thua.
 
 Xem số liệu mới nhất: bản tin Discord mỗi sáng, hoặc `ssh dev-brandon 'docker exec trading-bot-paperx-paperx-1 python -m trader.paperx_main --digest'` (gửi lại bản tin ngay).

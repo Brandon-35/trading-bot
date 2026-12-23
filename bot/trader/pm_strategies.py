@@ -25,7 +25,7 @@ FAIR_WINDOW = (3600, 24 * 3600)            # enter between 1 h and 24 h before e
 CHEAP_WINDOW = (3600, 72 * 3600)
 CHEAP_MIN_VOLUME = 10_000
 # fee_type prefix -> (low, high) price band. Picked on the train half of the 2026-12-24 backtest and re-checked on
-# real taker fills (sports 0.03-0.20: +0.27..+0.55R, zero-fee 0.20-0.30: +0.33R, t 1.5-2.5; crypto failed the
+# real taker fills (one per event: sports 0.03-0.20 +0.42..+1.81R, zero-fee 0.20-0.30 +0.33R, t 2.2-3.7; crypto failed the
 # fill check and is left out). Details: docs/backtest/2026-12-24-polymarket.md. Not proven: paper only.
 CHEAP_RULES: dict[str, tuple[float, float]] = {"sports": (0.03, 0.20), "zero": (0.20, 0.30)}
 _STRIKE = re.compile(r"^(?:Will the price of )?(Bitcoin|Ethereum|Solana|XRP) (?:be )?above \$?([0-9][0-9,]*(?:\.[0-9]+)?) on ")

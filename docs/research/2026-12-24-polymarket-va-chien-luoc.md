@@ -7,7 +7,7 @@ Giới hạn của bot: vốn 200 USD, rủi ro 1% mỗi lệnh (2 USD), đòn b
 
 - Không nên đưa tiền thật vào Polymarket từ Việt Nam. `polymarket.com` không kết nối được từ máy ở Việt Nam trong phép thử ngày 24/12/2026, và luật Việt Nam coi đánh bạc trái phép qua internet là tội hình sự khi vượt ngưỡng (mục 4).
 - Bot futures hiện tại cũng có rủi ro pháp lý riêng: giao dịch tài sản mã hóa ngoài tổ chức được Bộ Tài chính cấp phép sẽ bị phạt sau giai đoạn chuyển tiếp (mục 4b).
-- Nên làm trên giấy: (1) đo dự báo của LLM so với giá thị trường, (2) mô phỏng cash-and-carry. Không chiến lược nào trong tài liệu này cho lợi nhuận đáng kể với 200 USD.
+- Chỉ nên thử trên giấy: đo dự báo LLM so với giá thị trường, và mô phỏng cash-and-carry.
 
 Hai chiến lược Polymarket đã được code, backtest và đang chạy paper (định giá coin theo mô hình, mua phía giá rẻ): kết quả và bảng quyết định cho 15/01/2027 ở `docs/backtest/2026-12-24-polymarket.md`. Chúng chỉ chạy bằng tiền ảo, đúng với kết luận pháp lý ở mục 4.
 
@@ -194,7 +194,7 @@ Phán quyết: REJECT. Con số quyết định: thưởng trung vị 3 USD/ngà
 | PolyBench, 06-12/02/2026, mô phỏng khớp lệnh, https://arxiv.org/pdf/2604.14199 | 2 trong 7 mô hình có lãi (17,6% và 6,2%, lợi nhuận theo trọng số độ tự tin), 5 lỗ; chỉ một tuần |
 | Foresight Arena, https://arxiv.org/pdf/2605.00420 | Phân tích lý thuyết: phần vượt giá thị trường nếu có rất nhỏ, cỡ 0,01-0,03 điểm Brier |
 
-Phán quyết: ACCEPT-FOR-PAPER, chỉ để đo. Con số quyết định: 5/7 mô hình lỗ, nên chưa có cơ sở dùng tiền. Điều kiện xét lại: trên ít nhất vài trăm thị trường đã phân giải, Brier của bot thấp hơn giá thị trường tại cùng thời điểm và lãi giả lập sau phí và spread dương.
+Phán quyết: ACCEPT-FOR-PAPER, chỉ để đo. Con số quyết định: 5/7 mô hình lỗ, nên chưa có cơ sở dùng tiền.
 
 ### (e) Thiên lệch favourite-longshot và độ chuẩn của giá
 

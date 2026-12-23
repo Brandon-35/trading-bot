@@ -156,10 +156,12 @@ def cheap_trades(ms: list[dict], band: tuple, slip: float = SLIP) -> list[dict]:
             idx = next((i for i, px in enumerate((yes, 1 - yes)) if band[0] <= px <= band[1]), None)
             if idx is not None:
                 px = (yes, 1 - yes)[idx]
-                out.append({"t": t, "end": m["end_ts"], "fee_type": m["fee_type"], "px": px,
+                out.append({"t": t, "end": m["end_ts"], "fee_type": m["fee_type"], "px": px, "event": m["event_id"],
                             "r": r_multiple(px, m["fee_rate"], m["prices"][idx], slip)})
                 break
-    return sorted(out, key=lambda x: x["t"])
+    out, seen = sorted(out, key=lambda x: x["t"]), set()
+    # one trade per event, as the live engine holds one position per event (a match has many correlated markets)
+    return [x for x in out if not (x["event"] in seen or seen.add(x["event"]))]
 
 
 def cheap_fills(ms: list[dict], band: tuple, pages: int = 3) -> dict:
@@ -178,6 +180,10 @@ def cheap_fills(ms: list[dict], band: tuple, pages: int = 3) -> dict:
             return {"covered": covered, "r": None}
         t = min(hit, key=lambda x: x["ts"])
         return {"covered": covered, "r": r_multiple(t["price"], m["fee_rate"], m["prices"][m["tokens"].index(t["token"])], 0.0)}
+    first = {}
+    for m in sorted(ms, key=lambda m: m["id"]):   # one market per event, fixed rule (lowest id)
+        first.setdefault(m["event_id"], m)
+    ms = list(first.values())
     with ThreadPoolExecutor(6) as pool:
         got = [g for g in pool.map(one, ms) if g]
     return {"markets": len(got), "covered": sum(g["covered"] for g in got),
@@ -229,6 +235,10 @@ def main():
         ms = cached(f"cheap_{days}_{a.every}_{now}", lambda: fetch_cheap(days, a.every, now))
         for g, band in (("sports", (0.03, 0.10)), ("sports", (0.10, 0.20)), ("zero", (0.20, 0.30)), ("crypto", (0.20, 0.30))):
             sub = sorted((m for m in ms if group(m["fee_type"]) == g and cheap_trades([m], band)), key=lambda m: m["id"])
+            first = {}
+            for m in sub:
+                first.setdefault(m["event_id"], m)
+            sub = list(first.values())
             sub = sub[::max(1, len(sub) // a.sample)][:a.sample]
             res = cheap_fills(sub, band)
             print(f"{g} {band[0]:.2f}-{band[1]:.2f}: {res['markets']} markets ({res['covered']} with trades back to the "

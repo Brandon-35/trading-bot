@@ -262,7 +262,8 @@ def test_r_multiple_includes_slippage_and_fee():
 
 
 def test_cheap_trades_take_the_first_touch_of_either_side():
-    ms = [{"hist": [[10, 0.50], [20, 0.75], [30, 0.25]], "prices": [0.0, 1.0], "fee_rate": 0.0, "fee_type": "x", "end_ts": 99}]
+    ms = [{"hist": [[10, 0.50], [20, 0.75], [30, 0.25]], "prices": [0.0, 1.0], "fee_rate": 0.0, "fee_type": "x", "end_ts": 99, "event_id": "e"}]
+    ms = ms + [dict(ms[0])]                                          # a second market of the same event: one trade
     (t,) = bt.cheap_trades(ms, (0.20, 0.30), slip=0.0)
     assert t["t"] == 20 and t["px"] == 0.25 and t["r"] == pytest.approx(3.0)     # NO bought at 0.25, NO won
 
