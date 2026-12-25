@@ -94,17 +94,19 @@ Rủi ro 1% vốn mỗi lệnh, tổng rủi ro mở tối đa 6%, dừng trong 
 
 ## Bảng quyết định cho 2027-01-15
 
+Cập nhật 2026-12-25: backtest của v2 trong bảng này đã được kiểm lại và **không còn đứng vững** (−0,009R trên 6.643 tín hiệu), xem `docs/backtest/2026-12-25-kiem-lai-loi-the.md`. Kết luận cho 15/01/2027: không mở lại tiền thật.
+
 Mặc định (D18): không mở lại tiền thật nếu chưa có ít nhất 30 lệnh paper đã đóng với trung bình từ +0,10R mỗi lệnh.
 
 Riêng Polymarket: câu trả lời cho tiền thật là KHÔNG, dù paper ra số nào, chừng nào vị trí pháp lý chưa đổi. Tài liệu nghiên cứu kết luận nên coi Polymarket từ Việt Nam là bị cấm (độ tin cậy trung bình đến cao; chưa tìm được văn bản nhà nước nêu đích danh). Paper Polymarket chỉ để biết chiến lược có lợi thế hay không.
 
-| Chiến lược | Nơi chạy | Backtest | Paper đến 2026-12-24 | Điều kiện để dùng tiền thật | Điều kiện loại bỏ |
+| Chiến lược | Nơi chạy | Backtest | Paper (Binance: đến 24/12, Polymarket: đến 25/12) | Điều kiện để dùng tiền thật | Điều kiện loại bỏ |
 |---|---|---|---|---|---|
-| v2 hội đồng AI (Binance futures, bot thật hiện tại) | server production, `paper-committee` | 720 ngày: +0,098R/lệnh, dưới ngưỡng 0,10 | 1 lệnh đóng, −1,02R, từ 27/11 | từ 30 lệnh paper, trung bình từ +0,10R; key Binance bật lại Futures (N1) | sau 30 lệnh trung bình dưới 0; đề xuất thêm: đến 15/02/2027 vẫn chưa đủ 30 lệnh |
-| v2 chỉ tín hiệu (Binance futures) | server production, `paper-signal` | 720 ngày: +0,127R/lệnh | 5 lệnh đóng, trung bình +1,25R (4 thắng), từ 27/11 | như trên; ứng viên thay nhánh hội đồng nếu nhánh hội đồng không vào đủ lệnh | sau 30 lệnh trung bình dưới 0 |
+| v2 hội đồng AI (Binance futures, bot thật hiện tại) | server production, `paper-committee` | cũ: +0,098R; kiểm lại: tín hiệu nền −0,009R | 1 lệnh đóng, −1,02R, từ 27/11 | từ 30 lệnh paper, trung bình từ +0,10R; key Binance bật lại Futures (N1) | sau 30 lệnh trung bình dưới 0; đề xuất thêm: đến 15/02/2027 vẫn chưa đủ 30 lệnh |
+| v2 chỉ tín hiệu (Binance futures) | server production, `paper-signal` | cũ: +0,127R; kiểm lại: −0,009R (−0,070 đến +0,057) | 5 lệnh đóng, trung bình +1,25R (4 thắng), từ 27/11 | như trên; ứng viên thay nhánh hội đồng nếu nhánh hội đồng không vào đủ lệnh | sau 30 lệnh trung bình dưới 0 |
 | v2 chỉ tín hiệu, giá Hyperliquid | server production, `paper-hyperliquid` | dùng chung tín hiệu | 0 lệnh, chạy từ 21/12 | chỉ để so sàn, không tự nó quyết định tiền thật | không khác biệt so với Binance sau 30 lệnh |
-| Polymarket `fair` | dev-brandon, `paperx` | 69 lệnh/45 ngày, +0,316R, t 1,04 | 0 lệnh đóng, 0 lệnh mở, bắt đầu 24/12 | không dùng tiền thật khi pháp lý chưa đổi. Về mặt chiến lược: từ 30 lệnh, trung bình từ +0,10R, sụt giảm dưới 15% | sau 30 lệnh trung bình dưới 0; hoặc sụt giảm từ 15% |
-| Polymarket `cheap` | dev-brandon, `paperx` | lệnh khớp thật, mỗi sự kiện một lệnh: thể thao +0,42 đến +1,81R (t 2,2–3,7), phí 0: +0,33R (t 2,2) | 0 lệnh đóng, 6 lệnh mở, bắt đầu 24/12 | như `fair` | như `fair` |
+| Polymarket `fair` | dev-brandon, `paperx` | 69 lệnh/45 ngày, +0,316R, t 1,04 | 3 lệnh đóng (2 thắng), +10,45 USD, 1 lệnh mở; hai lệnh thắng cùng một ngày nên gần như một bằng chứng | không dùng tiền thật khi pháp lý chưa đổi. Về mặt chiến lược: từ 30 lệnh, trung bình từ +0,10R, sụt giảm dưới 15% | sau 30 lệnh trung bình dưới 0; hoặc sụt giảm từ 15% |
+| Polymarket `cheap` | dev-brandon, `paperx` | lệnh khớp thật, mỗi sự kiện một lệnh: thể thao +0,42 đến +1,81R (t 2,2–3,7), phí 0: +0,33R (t 2,2) | 5 lệnh đóng (0 thắng), −9,48 USD, 5 lệnh mở | như `fair` | như `fair` |
 | Mua cửa trên Polymarket (0,60–0,97) | không chạy | 7.284 lệnh, −0,07 đến −0,12R, t −5 đến −9 | không chạy | không có | đã loại |
 | Funding / cash-and-carry (mua spot, bán perp) | chưa làm | funding 365 ngày: lãi ròng 0,40–0,70 USD mỗi tháng trên 200 USD (2,4–4,2%/năm) | chưa có | đúng dấu nhưng quá nhỏ; chỉ đáng xét khi vốn từ vài nghìn USD | lãi ròng sau phí dưới lãi gửi tiết kiệm |
 | Chênh giá giữa hai sàn | không chạy | chênh lớn nhất đo được 2,51 bp so với 20 bp phí hai chiều | không chạy | không có | đã loại |
@@ -117,4 +119,4 @@ Dự báo thẳng: với tốc độ hiện tại (hội đồng AI 1 lệnh tro
 
 Lưu ý khi đọc bản tin: vốn ảo của `cheap` giảm còn 193,58 USD ngay sau khi vào 6 lệnh dù chưa lệnh nào thua. Lý do là vị thế được định giá theo giá có thể bán ngay, mà phía giá rẻ có rất ít người chờ mua. Con số "sụt giảm" trong bản tin vì thế phản ánh cả chênh lệch mua bán, không chỉ lệnh thua.
 
-Xem số liệu mới nhất: bản tin Discord mỗi sáng, hoặc `ssh dev-brandon 'docker exec trading-bot-paperx-paperx-1 python -m trader.paperx_main --digest'` (gửi lại bản tin ngay).
+Xem số liệu mới nhất: bản tin Discord mỗi sáng, hoặc `ssh dev-brandon 'docker exec trading-bot-paperx-paperx-1 python -m trader.paperx_main --report'` (in ra màn hình, không gửi Discord).

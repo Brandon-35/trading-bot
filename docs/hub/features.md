@@ -1,7 +1,7 @@
 ---
 section: features
 updated: 2026-12-25
-verified_commit: 767fa19
+verified_commit: 1b03757
 ---
 
 | Surface | Feature | Status | Since |
@@ -31,3 +31,6 @@ verified_commit: 767fa19
 | paper | Hai chiến lược Polymarket chạy paper trên dev-brandon: `fair` (định giá coin theo mô hình) và `cheap` (mua phía giá rẻ), mỗi nhánh 200 USD ảo | shipped | 2026-12-24 |
 | paper | Backtest Polymarket trên dữ liệu thật (`pm_backtest.py fair|cheap|fills`), kết quả ở `docs/backtest/2026-12-24-polymarket.md` | shipped | 2026-12-24 |
 | paper | Bản tin Discord mỗi sáng 8:00 bằng tiếng Việt: lãi lỗ theo R, số lệnh, sụt giảm; không nhắc tên ai | shipped | 2026-12-24 |
+| paper | Bản tin Polymarket có kết luận theo luật G2/K2, ngày dự kiến đủ 30 lệnh, lãi lỗ theo USD, trung bình theo tiền và xác suất do may rủi; `--report` in ra màn hình | shipped | 2026-12-25 |
+| bot | Kiểm lại lợi thế tín hiệu (`python -m trader.edge_audit`): coin đúng từng ngày kể cả coin đã huỷ niêm yết, phí funding, trần của bot, khoảng tin cậy theo tuần | shipped | 2026-12-25 |
+| dashboard | Tab Thử nghiệm: dòng kết luận cho 15/01/2027 và nhánh giá Hyperliquid; tab Hệ thống sửa đúng trạng thái và trần rủi ro (chờ deploy production) | building | - |

@@ -186,10 +186,11 @@ Model: deepseek/deepseek-v4.1-flash-1017 qua OpenRouter (từ 28/11, trước đ
 </table>
 
 <h2 id="data">10. Backtest &amp; số liệu</h2>
+<div class="warn"><b>Kiểm lại 25/12/2026: tín hiệu pullback không có lợi thế.</b> Bảng dưới chọn coin theo danh sách hôm nay nên đẹp hơn thực tế. Tính đúng danh sách của từng ngày, 5 năm, 6.643 lệnh: trung bình −0,009R (khoảng tin cậy −0,070 đến +0,057). Khuyến nghị: không mở lại tiền thật ngày 15/01/2027.</div>
 <p class="mut">720 ngày, nến 4h, 30 altcoin, đã trừ phí, chốt ½ ở 2R + trailing. Cổng: ≥ +0,10R ở cả 2 nửa và ≥ 150 lệnh.</p>
 <div class="tscroll" data-hint="Vuốt ngang để xem đủ cột ›"><table>
 <tr><th>Tín hiệu</th><th>Lệnh</th><th>Thắng</th><th>R TB</th><th>Nửa đầu → sau</th><th></th></tr>
-<tr><td><b>pullback</b> (đang dùng)</td><td data-label="Lệnh">1883</td><td data-label="Thắng">37%</td><td class="g" data-label="R TB">+0,127</td><td data-label="Nửa đầu → sau">+0,149 → +0,109</td><td><span class="badge bg">ĐẠT</span></td></tr>
+<tr><td><b>pullback</b> (đang dùng)</td><td data-label="Lệnh">1883</td><td data-label="Thắng">37%</td><td class="g" data-label="R TB">+0,127</td><td data-label="Nửa đầu → sau">+0,149 → +0,109</td><td><span class="badge br">KHÔNG ĐỨNG VỮNG</span></td></tr>
 <tr><td>pullback, chỉ coin vào được với 18,7 USDT (ATR ≤ 3,5%)</td><td data-label="Lệnh">1703</td><td data-label="Thắng">36%</td><td data-label="R TB">+0,119</td><td data-label="Nửa đầu → sau">+0,212 → <span class="r">+0,046</span></td><td><span class="badge br">YẾU</span></td></tr>
 <tr><td>breakout</td><td data-label="Lệnh">1483</td><td data-label="Thắng">36%</td><td data-label="R TB">+0,085</td><td data-label="Nửa đầu → sau">+0,093 → +0,079</td><td><span class="badge br">KHÔNG</span></td></tr>
 <tr><td>squeeze</td><td data-label="Lệnh">138</td><td data-label="Thắng">39%</td><td data-label="R TB">+0,265</td><td data-label="Nửa đầu → sau">+0,299 → +0,243</td><td><span class="badge by">ÍT LỆNH</span></td></tr>
@@ -222,10 +223,9 @@ Model: deepseek/deepseek-v4.1-flash-1017 qua OpenRouter (từ 28/11, trước đ
 <h2 id="risk">12. Rủi ro cần biết</h2>
 <div class="warn"><b>Vốn nhỏ là giới hạn lớn nhất.</b> 18,7 USDT × 1% = 0,19 USDT rủi ro/lệnh → stop xa nhất ~3,7% giá mới đạt mức tối thiểu 5 USDT. Coin biến động mạnh bị loại (2 setup đầu BLESS, LISTA đều vậy), mà phần còn lại chỉ +0,046R ở nửa sau backtest → ít lệnh, lãi chậm.</div>
 <ul>
-<li>Chưa có bot nhiều-AI nào lãi thật được kiểm chứng; paper 30 lệnh sẽ trả lời.</li>
-<li>Backtest bỏ qua funding và có thiên lệch sống sót.</li>
-<li>Tới 120 USDT cần ~500–700 lệnh với lợi thế +0,10–0,15R — tính bằng tháng/năm, không phải ngày.</li>
-<li>Muốn bot vào được coin biến động mạnh: cần thêm vốn (ví dụ 100 USDT → stop tối đa ~25%).</li>
+<li>Chưa có bot nhiều-AI nào lãi thật được kiểm chứng.</li>
+<li>30 lệnh paper chỉ là mức tối thiểu: chiến lược không có lợi thế vẫn qua được khoảng 35% số lần nhờ may rủi.</li>
+<li>Thêm vốn không cứu được tín hiệu: vốn lớn hơn chỉ mở thêm nhóm lệnh có stop rộng, là nhóm không có lợi thế.</li>
 </ul>
 
 <footer>Nguồn nội bộ: issue #9, PR #6–#16, <code>docs/plans/2026-11-27-llm-committee-strategy.md</code>, <code>docs/hub/*</code>. Không chứa key hay mật khẩu.</footer>

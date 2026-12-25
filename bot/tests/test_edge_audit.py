@@ -18,6 +18,11 @@ def test_stock_tokens_are_spotted_by_their_dead_weekends():
     assert ea.tradfi(rows(10.0)) and not ea.tradfi(rows(80.0)) and not ea.tradfi(rows(10.0)[:6])
 
 
+def test_a_delisted_coin_ends_at_its_last_traded_bar():
+    rows = [[k * H4, 1, 1, 1, 1, 1, v] for k, v in enumerate((5.0, 0.0, 7.0, 0.0, 0.0))]
+    assert len(ea.alive(rows)) == 3 and ea.alive(rows[3:]) == []
+
+
 def test_funding_longs_pay_shorts_receive_and_half_after_tp1():
     t = {"t_in": 0, "t_out": 5 * H4, "t_half": None, "side": "long", "entry": 100.0, "dist": 5.0}
     fr = [[H4, 0.01], [3 * H4, 0.001], [5 * H4, 0.001], [6 * H4, 0.01]]   # first is at the entry itself, last after the exit

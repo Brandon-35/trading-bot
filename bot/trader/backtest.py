@@ -3,7 +3,7 @@
 Entry at the close of the signal bar; stop = stop_mult*ATR; half closed at +2R (maker) then stop to breakeven; the rest
 trails 2.5*ATR; one position per symbol. Costs: taker 0.05%/side (entry, stop exits), maker 0.02% (TP1 half).
 Funding is ignored. A bar that touches both stop and TP1 counts as stopped (pessimistic). Open trades close at the last
-close. Survivorship bias: the universe is today's top-volume alts, so past results look better than live will.
+close. Survivorship bias: the universe is today's top-volume alts, which alone turned -0.01R into +0.10R: decide with edge_audit.py, not with this.
 """
 import argparse
 import calendar

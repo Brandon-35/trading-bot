@@ -465,7 +465,7 @@ function gateText(arms) { // the rule set for 15/01/2027 (docs/hub/roadmap.md G2
   const real = arms.filter((a) => a.name !== 'hyperliquid'), ok = real.filter((a) => (a.edge_gate || {}).passed);
   const say = real.map((a) => { const g = a.edge_gate || {}; return a.label_vi + ' ' + (g.trades || 0) + '/' + (g.trades_needed || 30) + ' lệnh, trung bình ' + rr(g.avg_r); }).join('; ');
   return (ok.length ? 'Mốc 15/01/2027: ' + ok.map((a) => a.label_vi).join(', ') + ' đã đạt mức tối thiểu. Việc mở tiền thật vẫn là quyết định của bạn.'
-    : 'Mốc 15/01/2027: CHƯA đủ điều kiện mở tiền thật.') + ' ' + say + '. Cần từ 30 lệnh và trung bình từ +0,10R.';
+    : 'Mốc 15/01/2027: CHƯA đủ điều kiện mở tiền thật.') + ' ' + say + '. Mức tối thiểu: 30 lệnh, trung bình từ +0,10R. Kiểm lại 5 năm (25/12/2026): tín hiệu không có lợi thế, trung bình −0,009R, nên khuyến nghị không mở tiền thật.';
 }
 async function loadV2() {
   v2 = await api('/api/arms');

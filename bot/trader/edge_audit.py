@@ -99,6 +99,15 @@ def fetch(cl, kind: str, sid: str, since: str) -> list:
     return out
 
 
+def alive(rows: list) -> list:
+    """Rows up to the last traded bar: after a delisting the archive repeats the last price with zero volume for years,
+    and a trade still open there would block one of the three slots for good (FTT, 2022-11)."""
+    n = len(rows)
+    while n and rows[n - 1][6] == 0:
+        n -= 1
+    return rows[:n]
+
+
 def tradfi(rows: list) -> bool:
     """A tokenised stock or commodity: the archive does not label them (the live bot drops them by underlyingType), but
     their volume dies at the weekend, a coin's does not. Uses volume only, never price."""
@@ -185,9 +194,9 @@ def gate_pass(rs: list[float], edge: float, n: int, need: float = 0.10, draws: i
 
 def line(name: str, tr: list[dict]) -> str:
     if len(tr) < 2:
-        return f"{name:<34}{len(tr):>6}"
+        return f"{name:<44}{len(tr):>6}"
     rs, (lo, hi) = [t["r"] for t in tr], week_ci(tr)
-    return (f"{name:<34}{len(rs):>6}{sum(r > 0 for r in rs) / len(rs) * 100:>7.1f}{sum(rs) / len(rs):>+8.3f}"
+    return (f"{name:<44}{len(rs):>6}{sum(r > 0 for r in rs) / len(rs) * 100:>7.1f}{sum(rs) / len(rs):>+8.3f}"
             f"   [{lo:+.3f}, {hi:+.3f}]{bt.stats(tr, 1)['max_dd_r']:>8.1f}")
 
 
@@ -206,22 +215,23 @@ def main():
     with ThreadPoolExecutor(24) as ex:
         kl = dict(zip(ids, ex.map(lambda s: fetch(cl, "klines", s, a.since), ids)))
         stocks = [s for s, r in kl.items() if tradfi(r)]
-        kl = {s: r for s, r in kl.items() if r and s not in stocks}
+        kl = {s: x for s, r in kl.items() if s not in stocks and (x := alive(r))}
         btc = fetch(cl, "klines", "BTCUSDT", a.since)
         uni = daily_universe(kl, a.top)
         cand = candidates(kl, btc, uni, a.signal)
         mult = sg.stop_mult(a.signal)
         raw, small = portfolio(cand, mult), portfolio(cand, mult, base=18.74)
-        names = sorted({t["symbol"] for t in raw + small})
+        free = portfolio(cand, mult, V2Limits(max_positions=999, max_same_side=999, vol_max_same_side=999, max_entries_day=999))
+        names = sorted({t["symbol"] for t in raw + small + free})
         fr = dict(zip(names, ex.map(lambda s: fetch(cl, "fundingRate", s, a.since), names)))
     last = btc[-1][0]
-    tr, small = ([t | {"r": t["r"] + funding_r(t, fr[t["symbol"]])} for t in x] for x in (raw, small))
+    tr, small, free = ([t | {"r": t["r"] + funding_r(t, fr[t["symbol"]])} for t in x] for x in (raw, small, free))
     dead = sum(r[-1][0] < last - 7 * DAY for r in kl.values())
     day = lambda x: time.strftime("%Y-%m-%d", time.gmtime(x / 1000))   # noqa: E731
     print(f"{a.signal}: {len(kl)} coins ({dead} no longer trade), universe top {a.top} per day, trades {day(tr[0]['t_in'])} .. {day(last)}")
     print(f"left out as stock/commodity tokens ({len(stocks)}): {' '.join(s[:-4] for s in stocks)}")
     print(f"coins without funding data: {sum(not v for v in fr.values())} of {len(fr)}")
-    print(f"{'':<34}{'n':>6}{'win%':>7}{'avgR':>8}   {'95% (weeks)':<18}{'maxDD R':>8}")
+    print(f"{'':<44}{'n':>6}{'win%':>7}{'avgR':>8}   {'95% (weeks)':<18}{'maxDD R':>8}")
     print(line("all, fees only", raw))
     print(line("all, fees + funding", tr))
     for slip in (0.0002, 0.0005):
@@ -234,6 +244,11 @@ def main():
         print(line(f"  year {y}", [t for t in tr if day(t["t_in"])[:4] == y]))
     for side in ("long", "short"):
         print(line(f"  {side}", [t for t in tr if t["side"] == side]))
+    print("every signal, one trade per coin, no cap on open positions (bigger sample):")
+    print(line("  all", free))
+    print(line(f"  unseen, before {SELECTED_ON}", [t for t in free if t["t_in"] < s0]))
+    print(line("  used to pick the signal", [t for t in free if s0 <= t["t_in"] < s1]))
+    print(line("  stop <= 3.7 % (what 18.74 USDT can size)", [t for t in free if t["dist"] / t["entry"] <= 0.0375]))
     months = (last - tr[0]["t_in"]) / DAY / 30.4
     print(line("  only what 18.74 USDT can size", small))
     print(f"trades a month: {len(tr) / months:.1f}, with 18.74 USDT: {len(small) / months:.1f}")
