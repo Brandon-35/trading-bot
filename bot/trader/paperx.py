@@ -13,6 +13,7 @@ shortcut: long-only (buying a token, incl. the NO token); short perps need a mar
 perp strategy."""
 import logging
 import math
+import random
 import time
 from dataclasses import dataclass, field
 
@@ -212,14 +213,48 @@ class Account:
         return done
 
 
+def luck(closes: list[dict], draws: int = 5000, seed: int = 7) -> float | None:
+    """How often pure chance averages at least the R seen here. "Chance" = every token wins exactly as often as its all-in
+    cost says (0.20 paid -> 20 %), i.e. zero edge after fees. None unless every trade is an all-or-nothing token.
+    Coin-price markets (`fair`) that settle on the same day win or lose together, so they share one draw: counting them
+    as separate evidence would make a lucky day look like proof."""
+    if not closes or any(c["stop"] > 0 or c["exit"] not in (0.0, 1.0) for c in closes):
+        return None
+    cost = [c["risk"] / c["qty"] for c in closes]
+    if any(not 0 < p < 1 for p in cost):
+        return None
+    seen, rng = sum(c["r"] for c in closes), random.Random(seed)
+    days: dict = {}
+    for k, (c, p) in enumerate(zip(closes, cost)):
+        days.setdefault(c["closed"] // 86400 if c.get("strategy") == "fair" else f"t{k}", []).append(p)
+    hits = 0
+    for _ in range(draws):
+        total = -float(len(cost))
+        for group in days.values():
+            u = rng.random()
+            total += sum(1 / p for p in group if u < p)
+        hits += total >= seen - 1e-9
+    return hits / draws
+
+
 def stats(store: Store, since: int = 0) -> dict:
-    """Closed-trade numbers in R for the digest and the decision table."""
+    """Closed-trade numbers for the digest and the decision table.
+    avg_r weighs every trade the same; money_r = pnl / money risked, so a tiny fill cannot carry the result.
+    max_dd marks open positions at the bid (spread included); closed_dd counts only finished trades."""
     closes = [c for c in store.all("px_close") if c["closed"] >= since]
-    rs = [c["r"] for c in closes]
+    rs, risked = [c["r"] for c in closes], sum(c["risk"] for c in closes)
     eq, peak, dd = None, 0.0, 0.0
     for s in store.all("px_equity"):
         eq = s["equity"]
         peak = max(peak, eq)
         dd = max(dd, (peak - eq) / peak if peak else 0.0)
+    bal = top = (store.last("px_state") or {}).get("start", 200.0)
+    cdd = 0.0
+    for c in closes:
+        bal += c["pnl"]
+        top = max(top, bal)
+        cdd = max(cdd, (top - bal) / top)
+    pnl = sum(c["pnl"] for c in closes)
     return {"n": len(rs), "wins": sum(r > 0 for r in rs), "sum_r": sum(rs), "avg_r": sum(rs) / len(rs) if rs else 0.0,
-            "pnl": sum(c["pnl"] for c in closes), "max_dd": dd, "equity": eq}
+            "pnl": pnl, "money_r": pnl / risked if risked else 0.0, "max_dd": dd, "closed_dd": cdd, "equity": eq,
+            "luck": luck(closes)}

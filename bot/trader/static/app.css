@@ -75,6 +75,7 @@ tfoot td{font-weight:600;background:var(--panel2)}
 
 .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-bottom:12px}
 .cols .grid{grid-template-columns:repeat(2,1fr);margin-bottom:0}
+#v2cols{grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}
 .cols h3{margin:0 0 8px;font-size:14px}
 .colh{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-weight:600}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block}

@@ -1,7 +1,7 @@
 ---
 section: env
-updated: 2026-12-24
-verified_commit: 9680674
+updated: 2026-12-25
+verified_commit: 767fa19
 ---
 
 | Name | Purpose | Used by | Secret |
@@ -43,12 +43,12 @@ verified_commit: 9680674
 | ARM | nhánh v2: signal (chỉ tín hiệu) hoặc committee (hội đồng AI) | bot | no |
 | SIGNAL | tín hiệu v2 (mặc định pullback 4h) | bot | no |
 | UNIVERSE_N | số altcoin quét (mặc định 30 cho paper) | bot | no |
-| RISK_PCT_PROVEN | rủi ro/lệnh sau khi qua cổng lợi thế (≥ 30 lệnh, ≥ +0,10R), mặc định 0.03 | bot | no |
+| RISK_PCT_PROVEN | rủi ro/lệnh sau khi qua cổng lợi thế (≥ 30 lệnh, ≥ +0,10R), code chặn trần 0.02 | bot | no |
 | FLOOR_EQUITY_PAPER | sàn dừng của nhánh paper v2 | bot | no |
 | LEAD_MODEL | AI lead của hội đồng (mặc định deepseek/deepseek-v4.1-flash-1017) | bot | no |
 | ANALYST_MODEL | AI phân tích + bull/bear (mặc định deepseek/deepseek-v4.1-flash-1017) | bot | no |
 | LLM_DAILY_USD | trần chi phí AI mỗi ngày UTC (mặc định 0.10) | bot | no |
-| ARM_DBS | DB của 2 nhánh paper cho dashboard | dashboard | no |
+| ARM_DBS | DB của 3 nhánh paper (signal, committee, hyperliquid) cho dashboard | dashboard | no |
 | PX_START | vốn ảo mỗi nhánh paper Polymarket (mặc định 200) | paperx | no |
 | PX_ARMS | nhánh paper chạy (mặc định fair,cheap) | paperx | no |
 | PX_INTERVAL | số giây giữa hai lượt quét (mặc định 300) | paperx | no |

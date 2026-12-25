@@ -410,7 +410,8 @@ function renderAccount() {
 
 
 // ---------- v2 paper test ----------
-const ARM_COL = { signal: '#fcd535', committee: '#0ecb81' };
+const ARM_COL = { signal: '#fcd535', committee: '#0ecb81', hyperliquid: '#5b9cf6' };
+const ARM_NAME = { signal: 'Tín hiệu', committee: 'Hội đồng', hyperliquid: 'Hyperliquid' };
 let v2 = null, tradeArm = 'committee';
 function seriesData(pts) { // lightweight-charts needs strictly ascending unique times
   const m = new Map();
@@ -419,18 +420,19 @@ function seriesData(pts) { // lightweight-charts needs strictly ascending unique
 }
 function buildV2() {
   const root = $('#tab-v2');
-  root.appendChild(el('div', 'banner', 'Hai bot ảo chạy bằng dữ liệu thật, tiền ảo 18,74 USDT mỗi bot: "Chỉ tín hiệu" và "Hội đồng AI". Cần ≥ 30 lệnh của bot Hội đồng AI để quyết định có chuyển sang tiền thật.'));
+  const gate = el('div', 'banner'); gate.id = 'v2gate'; root.appendChild(gate);
+  root.appendChild(el('div', 'foot', 'Ba bot ảo chạy bằng dữ liệu thật, tiền ảo 18,74 USDT mỗi bot. "Giá Hyperliquid" dùng cùng tín hiệu, chỉ để so sánh sàn.'));
   const cols = el('div', 'cols'); cols.id = 'v2cols'; root.appendChild(cols);
-  const cp = panel('Giá trị hai bot', 'Đường liền = tiền của từng bot sau mỗi lệnh đóng. Đường nét đứt = vốn ban đầu.');
+  const cp = panel('Giá trị từng bot', 'Đường liền = tiền của từng bot sau mỗi lệnh đóng. Đường nét đứt = vốn ban đầu.');
   const box = el('div', 'chart'); cp.appendChild(box); root.appendChild(cp);
   const ch = mkChart(box, { localization: { priceFormatter: axisMoney } });
   const lines = {};
-  Object.keys(ARM_COL).forEach((k) => { lines[k] = ch.addSeries(LC.LineSeries, { color: ARM_COL[k], lineWidth: 2, priceLineVisible: false, title: k === 'signal' ? 'Tín hiệu' : 'Hội đồng' }); });
+  Object.keys(ARM_COL).forEach((k) => { lines[k] = ch.addSeries(LC.LineSeries, { color: ARM_COL[k], lineWidth: 2, priceLineVisible: false, title: ARM_NAME[k] }); });
   lines.base = ch.addSeries(LC.LineSeries, { color: C.mut, lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
-  const pp = panel('Vị thế đang mở', 'Lệnh ảo đang giữ của cả hai bot.'); pp.appendChild(el('div')).id = 'v2open'; root.appendChild(pp);
+  const pp = panel('Vị thế đang mở', 'Lệnh ảo đang giữ của cả ba bot.'); pp.appendChild(el('div')).id = 'v2open'; root.appendChild(pp);
   const tp = panel('Lệnh đã đóng', 'Mới nhất ở trên. R = lãi/lỗ chia cho số tiền rủi ro ban đầu.');
   const sel = el('select', 'sel'); sel.id = 'armSel';
-  [['committee', 'Hội đồng AI'], ['signal', 'Chỉ tín hiệu']].forEach((a) => { const o = el('option', null, a[1]); o.value = a[0]; sel.appendChild(o); });
+  [['committee', 'Hội đồng AI'], ['signal', 'Chỉ tín hiệu'], ['hyperliquid', 'Giá Hyperliquid']].forEach((a) => { const o = el('option', null, a[1]); o.value = a[0]; sel.appendChild(o); });
   sel.addEventListener('change', () => { tradeArm = sel.value; loadArmTrades().catch(() => {}); });
   tp.head.appendChild(sel); tp.appendChild(el('div')).id = 'v2trades'; root.appendChild(tp);
   charts.v2 = { ch, lines, box };
@@ -441,16 +443,16 @@ function armCol(a) {
   c.appendChild(h);
   const g = el('div', 'grid');
   g.appendChild(card('Giá trị', money(a.equity, { unit: true, compact: true }), 'Vốn ' + money(a.start), 'Tiền ảo hiện có, gồm lãi/lỗ chưa chốt.'));
-  g.appendChild(card('Lãi/lỗ', pnl(a.pnl, { unit: true, compact: true }), pctEl(a.pnl_pct), 'So với vốn ban đầu.'));
+  g.appendChild(card('Lãi/lỗ', pnl(a.pnl, { compact: true }), pctEl(a.pnl_pct), 'So với vốn ban đầu.'));
   g.appendChild(card('Số lệnh', String(a.trades), 'Đang mở ' + (a.open || []).length, 'Lệnh đã đóng.'));
   g.appendChild(card('Tỉ lệ thắng', pct(a.win_rate), a.wins + ' thắng', 'Lệnh có lãi ròng / tổng lệnh.'));
   g.appendChild(card('R trung bình', rEl(a.avg_r), null, 'Lãi/lỗ trung bình tính theo số tiền rủi ro mỗi lệnh.'));
   g.appendChild(card('Phí', money(a.fees, { unit: true }), null, 'Phí sàn ảo đã trừ.'));
   g.appendChild(card('Sụt giảm tối đa', pct(a.max_dd_pct), null, 'Mức tụt sâu nhất từ đỉnh.'));
-  g.appendChild(card('Mức rủi ro hiện tại', pct(a.risk_pct, { d: 1 }) + ' / lệnh', null, '2% cho tới khi qua cổng lợi thế, sau đó 3%.'));
+  g.appendChild(card('Mức rủi ro hiện tại', pct(a.risk_pct, { d: 1 }) + ' / lệnh', null, '1% cho tới khi qua cổng lợi thế, sau đó 2% (trần cứng trong code).'));
   c.appendChild(g);
   const eg = a.edge_gate || {}, n = eg.trades || 0, need = eg.trades_needed || 30;
-  const gc = card('Cổng lợi thế', n + '/' + need + ' lệnh', 'R TB ' + rr(eg.avg_r) + (eg.passed ? ' · ĐÃ QUA' : ' · cần ≥ +0,10R'), 'Cần ≥ 30 lệnh và R trung bình ≥ +0.10 để tăng rủi ro lên 3%.');
+  const gc = card('Cổng lợi thế', n + '/' + need + ' lệnh', 'R TB ' + rr(eg.avg_r) + (eg.passed ? ' · ĐÃ QUA' : ' · cần ≥ +0,10R'), 'Cần ≥ 30 lệnh và R trung bình ≥ +0,10 trước khi xét tiền thật.');
   const pr = el('div', 'prog'), pi = el('i'); pi.style.width = Math.min(100, n / need * 100) + '%'; pr.appendChild(pi); gc.insertBefore(pr, gc.children[2]);
   gc.style.marginTop = '12px'; c.appendChild(gc);
   const ls = a.last_scan;
@@ -459,8 +461,15 @@ function armCol(a) {
   if (a.name === 'committee') c.appendChild(el('div', 'foot', 'Chi phí AI: hôm nay ' + money(a.llm_today, { unit: true }) + ' · tổng ' + money(a.llm_total, { unit: true })));
   return c;
 }
+function gateText(arms) { // the rule set for 15/01/2027 (docs/hub/roadmap.md G2), read from the two Binance arms
+  const real = arms.filter((a) => a.name !== 'hyperliquid'), ok = real.filter((a) => (a.edge_gate || {}).passed);
+  const say = real.map((a) => { const g = a.edge_gate || {}; return a.label_vi + ' ' + (g.trades || 0) + '/' + (g.trades_needed || 30) + ' lệnh, trung bình ' + rr(g.avg_r); }).join('; ');
+  return (ok.length ? 'Mốc 15/01/2027: ' + ok.map((a) => a.label_vi).join(', ') + ' đã đạt mức tối thiểu. Việc mở tiền thật vẫn là quyết định của bạn.'
+    : 'Mốc 15/01/2027: CHƯA đủ điều kiện mở tiền thật.') + ' ' + say + '. Cần từ 30 lệnh và trung bình từ +0,10R.';
+}
 async function loadV2() {
   v2 = await api('/api/arms');
+  $('#v2gate').textContent = gateText(v2.arms || []);
   const cols = $('#v2cols'); clear(cols);
   const arms = v2.arms || [];
   arms.forEach((a) => cols.appendChild(armCol(a)));
@@ -475,7 +484,7 @@ async function loadV2() {
   const op = $('#v2open'); clear(op);
   const rows = [];
   arms.forEach((a) => (a.open || []).forEach((p) => rows.push(Object.assign({ arm: a.label_vi }, p))));
-  if (!rows.length) op.appendChild(empty('Không có vị thế nào', 'Cả hai bot đang đứng ngoài thị trường.'));
+  if (!rows.length) op.appendChild(empty('Không có vị thế nào', 'Cả ba bot đang đứng ngoài thị trường.'));
   else op.appendChild(table([
     { h: 'Bot', l: true, f: (r) => r.arm }, { h: 'Cặp', l: true, t: true, f: (r) => short(r.symbol) }, { h: 'Hướng', m: true, f: (r) => badge(r.side) },
     { h: 'Khối lượng', f: (r) => qty(r.qty) }, { h: 'Giá vào', f: (r) => px(r.entry) },
@@ -635,7 +644,7 @@ function icon(name, size) {
 const MAIN_NAV = [['overview', 'Tổng quan'], ['positions', 'Vị thế'], ['history', 'Lịch sử'], ['v2', 'Thử nghiệm']];
 const MORE_NAV = [['account', 'Tài khoản'], ['system', 'Hệ thống']];
 // tabs that share one nav entry, shown as a segmented sub-nav: tab -> [parent nav entry, sub-nav label]
-const SUB = { history: ['history', 'Lệnh đã đóng'], decisions: ['history', 'Quyết định AI'], v2: ['v2', 'So sánh 2 bot'], committee: ['v2', 'Hội đồng AI'] };
+const SUB = { history: ['history', 'Lệnh đã đóng'], decisions: ['history', 'Quyết định AI'], v2: ['v2', 'So sánh bot'], committee: ['v2', 'Hội đồng AI'] };
 function buildNav() {
   const nav = $('#bnav'), sheet = $('#sheet');
   MAIN_NAV.forEach((t) => {

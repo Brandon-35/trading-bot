@@ -50,6 +50,37 @@ def fetch_klines(symbol: str, tf: str, days: int) -> dict:
     return c
 
 
+def walk(c: dict, a: list[float], i: int, side: str, mult: float) -> tuple[dict, int]:
+    """One trade entered at the close of bar i, played to its exit bar j. -> (trade, j). R includes fees."""
+    n, d = len(c["c"]), 1 if side == "long" else -1
+    entry, dist = c["c"][i], mult * a[i]
+    stop, tp1, half, ext, t_half = entry - d * dist, entry + d * TP1_R * dist, False, entry, None
+    r = -TAKER * entry / dist                                             # entry fee, full size
+    j, done = i + 1, False
+    while j < n and not done:
+        h, l = c["h"][j], c["l"][j]
+        hit = l <= stop if d == 1 else h >= stop
+        if hit:
+            frac = 0.5 if half else 1.0
+            r += frac * d * (stop - entry) / dist - frac * TAKER * stop / dist
+            done = True
+        else:
+            if not half and (h >= tp1 if d == 1 else l <= tp1):
+                r += 0.5 * TP1_R - 0.5 * MAKER * tp1 / dist
+                half, stop, t_half = True, entry, c["t"][j]
+            ext = max(ext, h) if d == 1 else min(ext, l)
+            if half:
+                stop = max(stop, ext - TRAIL_ATR * a[j]) if d == 1 else min(stop, ext + TRAIL_ATR * a[j])
+            j += 1
+    if not done:                                                         # data ended: close at the last close
+        j = n - 1
+        frac = 0.5 if half else 1.0
+        px = c["c"][j]
+        r += frac * d * (px - entry) / dist - frac * TAKER * px / dist
+    return {"side": side, "t_in": c["t"][i], "t_out": c["t"][min(j, n - 1)], "t_half": t_half, "r": r,
+            "entry": entry, "dist": dist}, j
+
+
 def simulate(c: dict, btc: dict, signal: str, symbol: str = "") -> list[dict]:
     """All trades of one signal on one symbol. R includes fees; dist = initial stop distance."""
     fn, mult, a = sg.SIGNALS[signal], sg.stop_mult(signal), sg.atr(c)
@@ -59,33 +90,8 @@ def simulate(c: dict, btc: dict, signal: str, symbol: str = "") -> list[dict]:
         if not side:
             i += 1
             continue
-        d = 1 if side == "long" else -1
-        entry, dist = c["c"][i], mult * a[i]
-        stop, tp1, half, ext = entry - d * dist, entry + d * TP1_R * dist, False, entry
-        r = -TAKER * entry / dist                                         # entry fee, full size
-        j, done = i + 1, False
-        while j < n and not done:
-            h, l = c["h"][j], c["l"][j]
-            hit = l <= stop if d == 1 else h >= stop
-            if hit:
-                frac = 0.5 if half else 1.0
-                r += frac * d * (stop - entry) / dist - frac * TAKER * stop / dist
-                done = True
-            else:
-                if not half and (h >= tp1 if d == 1 else l <= tp1):
-                    r += 0.5 * TP1_R - 0.5 * MAKER * tp1 / dist
-                    half, stop = True, entry
-                ext = max(ext, h) if d == 1 else min(ext, l)
-                if half:
-                    stop = max(stop, ext - TRAIL_ATR * a[j]) if d == 1 else min(stop, ext + TRAIL_ATR * a[j])
-                j += 1
-        if not done:                                                     # data ended: close at the last close
-            j = n - 1
-            frac = 0.5 if half else 1.0
-            px = c["c"][j]
-            r += frac * d * (px - entry) / dist - frac * TAKER * px / dist
-        trades.append({"symbol": symbol, "side": side, "t_in": c["t"][i], "t_out": c["t"][min(j, n - 1)], "r": r,
-                       "vol": sg.volatility_mode(c, btc, i)})
+        t, j = walk(c, a, i, side, mult)
+        trades.append(t | {"symbol": symbol, "vol": sg.volatility_mode(c, btc, i)})
         i = max(j, i + 1)
     return trades
 

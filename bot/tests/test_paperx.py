@@ -5,7 +5,7 @@ import re
 import pytest
 
 from trader import paperx_main, pm_backtest as bt, pm_strategies as st, polymarket as pm
-from trader.paperx import Account, Intent, Limits, fill_buy, stats
+from trader.paperx import Account, Intent, Limits, fill_buy, luck, stats
 from trader.risk import CAPS
 from trader.store import Store
 
@@ -306,3 +306,47 @@ def test_digest_is_vietnamese_plain_text_without_mentions(acct, monkeypatch):
     assert sent["allowed_mentions"] == {"parse": []}
     assert "Thắng" in text and "trung bình" in text and "@" not in text and "http" not in text
     assert not re.search(r"[\U0001F000-\U0001FAFF☀-➿]", json.dumps(sent, ensure_ascii=False))
+
+
+# ---- evidence ---------------------------------------------------------------------------------------------------
+
+def closed(cost, won, qty=10.0):
+    risk = cost * qty
+    pnl = (qty if won else 0) - risk
+    return {"stop": 0.0, "closed": 1, "exit": 1.0 if won else 0.0, "risk": risk, "qty": qty, "pnl": pnl, "r": pnl / risk}
+
+
+def test_luck_is_the_chance_of_the_result_without_an_edge():
+    assert luck([closed(0.20, True)]) == pytest.approx(0.20, abs=0.02)
+    assert luck([closed(0.20, False)]) == 1.0                         # a loss is never better than chance
+    assert luck([closed(0.20, True)] * 10) < 0.001
+    same_day = [closed(0.20, True) | {"strategy": "fair"}] * 10
+    assert luck(same_day) == pytest.approx(0.20, abs=0.02)            # ten coin markets on one day are one piece of evidence
+    assert luck([]) is None
+    assert luck([closed(0.20, True) | {"stop": 0.1}]) is None         # not all-or-nothing: the formula does not apply
+
+
+def test_stats_weigh_money_and_split_the_drawdown():
+    st_ = Store(":memory:")
+    st_.log("px_state", start=200.0)
+    for c in (closed(0.20, False), closed(0.10, True, qty=5), closed(0.20, False)):   # -2, +4.5 on 0.5 risked, -2
+        st_.log("px_close", **c)
+    for eq in (200.0, 190.0):
+        st_.log("px_equity", equity=eq)
+    s = stats(st_)
+    assert s["avg_r"] == pytest.approx((9 - 2) / 3) and s["money_r"] == pytest.approx(0.5 / 4.5)
+    assert s["max_dd"] == pytest.approx(0.05) and s["closed_dd"] == pytest.approx(0.01)
+
+
+@pytest.mark.parametrize("life,say", [
+    (dict(n=8, avg_r=1.0, max_dd=0.02, luck=0.1), "8/30 lệnh, theo tốc độ này đủ khoảng 09/01/2027"),
+    (dict(n=0, avg_r=0.0, max_dd=0.0, luck=None), "0/30 lệnh"),
+    (dict(n=5, avg_r=-1.0, max_dd=0.15, luck=1.0), "NÊN DỪNG"),
+    (dict(n=30, avg_r=-0.01, max_dd=0.05, luck=0.6), "NÊN DỪNG"),
+    (dict(n=30, avg_r=0.05, max_dd=0.05, luck=0.4), "CHƯA ĐẠT"),
+    (dict(n=30, avg_r=0.30, max_dd=0.05, luck=0.3), "CHƯA loại được may mắn"),
+    (dict(n=60, avg_r=0.90, max_dd=0.05, luck=0.01), "vẫn không dùng tiền thật"),
+])
+def test_verdict_follows_the_rules_for_january(life, say):
+    now = 1_798_160_400                                                 # 2026-12-25 08:00 ICT
+    assert say in paperx_main.verdict(life, now - 5.5 * 86400 if life["n"] else None, now)
