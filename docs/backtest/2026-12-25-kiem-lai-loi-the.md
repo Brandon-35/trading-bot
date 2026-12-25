@@ -35,7 +35,16 @@ Theo năm, một tài khoản: 2022 +0,073R, 2023 +0,010R, 2024 −0,126R, 2025 
 
 ### Vốn 18,74 USDT và 200 USD không chạy cùng một chiến lược
 
-Lệnh tối thiểu trên sàn là 5 USDT. Với 18,74 USDT và rủi ro 1%, bot chỉ vào được khi mức cắt lỗ hẹp hơn khoảng 3,7% giá. Nhóm lệnh hẹp này cho +0,135R trên 554 lệnh (khoảng tin cậy −0,004 đến +0,281), tốt hơn phần còn lại nhưng chưa loại được khả năng do may rủi, và là nhóm được nhìn thấy sau khi có kết quả. Nạp 200 USD sẽ mở thêm toàn bộ nhóm lệnh rộng, là nhóm không có lợi thế. Vì vậy kết quả paper với 18,74 USDT **không** dự báo được bot chạy với 200 USD.
+Lệnh tối thiểu trên sàn là 5 USDT. Với 18,74 USDT và rủi ro 1%, bot chỉ vào được khi mức cắt lỗ hẹp hơn khoảng 3,7% giá.
+
+| Mẫu | Số lệnh | Trung bình | Khoảng tin cậy 95% |
+|---|---|---|---|
+| Mô phỏng tài khoản 18,74 USDT, đúng trần của bot, bỏ lệnh dưới mức tối thiểu | 554 | +0,135R | −0,004 đến +0,281 |
+| Lọc các lệnh có mức cắt lỗ từ 3,75% trở xuống trong mẫu 6.643 lệnh | 498 | +0,153R | −0,010 đến +0,322 |
+
+Hai mẫu khác nhau vì ở dòng đầu, lệnh rộng bị bỏ qua không giữ chỗ của coin, nên bot vào được thêm một số lệnh hẹp sau đó.
+
+Tài khoản nhỏ vì vậy cho kết quả tốt hơn hẳn tín hiệu nói chung, và trung bình trên mức +0,10R. Đây chưa phải bằng chứng đủ để dùng tiền thật: khoảng tin cậy vẫn chứa 0, và chênh lệch này chỉ được chú ý sau khi đã xem kết quả, chưa thử trên dữ liệu mới. Nạp 200 USD sẽ mở thêm các lệnh có mức cắt lỗ rộng, phần kéo trung bình chung xuống khoảng 0. Vì vậy kết quả paper với 18,74 USDT **không** dự báo được bot chạy với 200 USD.
 
 ## Ngưỡng 30 lệnh đáng tin đến đâu
 
