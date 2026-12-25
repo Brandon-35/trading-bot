@@ -274,11 +274,12 @@ def api_fx(now: float | None = None) -> dict:
 
 
 # ---------- v2 paper arms (own SQLite each, event log from trader.store) ----------
-ARM_LABEL = {"signal": "Chỉ tín hiệu", "committee": "Hội đồng AI"}
+ARM_LABEL = {"signal": "Chỉ tín hiệu", "committee": "Hội đồng AI", "hyperliquid": "Giá Hyperliquid"}
 
 
 def _arm_paths() -> dict:
-    raw = os.getenv("ARM_DBS", "signal=/data/paper_signal.db,committee=/data/paper_committee.db")
+    raw = os.getenv("ARM_DBS", "signal=/data/paper_signal.db,committee=/data/paper_committee.db,"
+                    "hyperliquid=/data/paper_hyperliquid.db")
     return dict(x.split("=", 1) for x in raw.split(",") if "=" in x)
 
 

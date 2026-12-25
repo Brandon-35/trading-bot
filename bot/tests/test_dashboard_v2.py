@@ -66,7 +66,8 @@ def test_auth_required(srv):
 def test_arms_aggregates(srv):
     code, d = get(srv, "/api/arms")
     assert code == 200
-    sig, com = d["arms"]
+    sig, com, hyp = d["arms"]
+    assert hyp["name"] == "hyperliquid" and hyp["trades"] == 0      # no DB file yet: shown empty, not an error
     assert (sig["name"], com["name"]) == ("signal", "committee")
     assert sig["trades"] == 4 and sig["wins"] == 3 and sig["win_rate"] == 75
     assert sig["avg_r"] == pytest.approx(0.625) and not sig["edge_gate"]["passed"] and sig["risk_pct"] == 1
