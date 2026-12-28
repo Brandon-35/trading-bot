@@ -1,7 +1,7 @@
 ---
 section: infra
-updated: 2026-12-25
-verified_commit: 767fa19
+updated: 2026-12-29
+verified_commit: 27d47c2
 ---
 
 | Component | Where | Address | Notes |
@@ -25,7 +25,16 @@ ssh server-brandon-service 'cd /opt/services/trading-bot && docker compose --pro
 ```
 **Không dùng `--profile live`**: lệnh đó bật bot tiền thật, đang tạm dừng đến 2027-01-15 (D17). Lùi lại dashboard: `docker tag trading-bot:rollback trading-bot:latest && docker compose up -d --no-build dashboard`.
 
+Trạng thái production từ 2026-12-29 02:33 ICT: thư mục code và dashboard ở `27d47c2` (deploy bằng `docker compose up -d --build --no-deps dashboard`); ba container paper vẫn chạy image cũ `trading-bot:rollback-20261222`; `trading-bot-live-1` dừng từ 2026-12-22 01:24 ICT.
+
 ## Rollback
+Lùi bản dashboard 2026-12-29 về `6d6a490` (chạy trên server-brandon-service, không đụng bot):
+```bash
+docker tag trading-bot:rollback-20261229 trading-bot:latest
+tar -xzf ~/backups/trading-bot-code-6d6a490-20261229.tgz -C /opt/services
+cd /opt/services/trading-bot && docker compose up -d --no-build --no-deps dashboard
+```
+Dừng bot tiền thật và lùi code bot:
 ```bash
 ssh server-brandon-service 'cd /opt/services/trading-bot && docker compose --profile live stop live'
 git checkout <previous-sha> -- bot && rsync -az --delete --exclude .venv --exclude data --exclude .env bot/ server-brandon-service:/opt/services/trading-bot/
