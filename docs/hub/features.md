@@ -1,7 +1,7 @@
 ---
 section: features
-updated: 2026-12-25
-verified_commit: 1b03757
+updated: 2026-12-29
+verified_commit: 27d47c2
 ---
 
 | Surface | Feature | Status | Since |
@@ -33,4 +33,4 @@ verified_commit: 1b03757
 | paper | Bản tin Discord mỗi sáng 8:00 bằng tiếng Việt: lãi lỗ theo R, số lệnh, sụt giảm; không nhắc tên ai | shipped | 2026-12-24 |
 | paper | Bản tin Polymarket có kết luận theo luật G2/K2, ngày dự kiến đủ 30 lệnh, lãi lỗ theo USD, trung bình theo tiền và xác suất do may rủi; `--report` in ra màn hình | shipped | 2026-12-25 |
 | bot | Kiểm lại lợi thế tín hiệu (`python -m trader.edge_audit`): coin đúng từng ngày kể cả coin đã huỷ niêm yết, phí funding, trần của bot, khoảng tin cậy theo tuần | shipped | 2026-12-25 |
-| dashboard | Tab Thử nghiệm: dòng kết luận cho 15/01/2027 và nhánh giá Hyperliquid; tab Hệ thống sửa đúng trạng thái và trần rủi ro (chờ deploy production) | building | - |
+| dashboard | Tab Thử nghiệm: dòng kết luận cho 15/01/2027 và nhánh giá Hyperliquid; tab Hệ thống sửa đúng trạng thái và trần rủi ro | shipped | 2026-12-29 |
